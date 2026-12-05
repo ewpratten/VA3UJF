@@ -5,7 +5,7 @@ authors = ["Evan Pratten <evan@ewpratten.com>"]
 version = "0.1.0"
 edition = "2024"
 
-# This runs on the hotspot's host (see stacks/mmdvm), so ewconfig's install.sh must not install it locally
+# This runs on the hotspot's host (see stacks/hotspot), so ewconfig's install.sh must not install it locally
 [package.metadata.ewconfig]
 install = false
 

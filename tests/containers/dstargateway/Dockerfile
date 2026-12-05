@@ -1,4 +1,4 @@
-# The real DStarGateway, built from the same revision as the mmdvm stack, with the MQTT broker it insists on
+# The real DStarGateway, with the MQTT broker it insists on
 FROM debian:trixie-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git g++ make libmosquitto-dev nlohmann-json3-dev libboost-dev
 WORKDIR /src
