@@ -100,7 +100,7 @@ pub struct Echolink {
     pub ambeserver: String,
 
     // Logging in lets other stations find this node and be told who's allowed to call. Without it, only the stations listed below can link
-    pub password_file: Option<PathBuf>,
+    pub password: Option<String>,
 
     // Shown to other stations, and defaults to the station's callsign
     pub name: Option<String>,
@@ -173,8 +173,7 @@ pub struct VoiceControl {
     #[serde(default = "default_gateway_id")]
     pub gateway_id: String,
 
-    // The gateway's token is read from a file, to keep it out of the configuration
-    pub token_file: PathBuf,
+    pub token: String,
     #[serde(default = "default_voice_control_model")]
     pub model: String,
 
@@ -195,10 +194,10 @@ pub struct Ack {
     pub delay_ms: u64,
 }
 
-// Lets other nodes find this one. The node's password is read from a file, to keep it out of the configuration
+// Lets other nodes find this one
 #[derive(Deserialize, Clone)]
 pub struct Registration {
-    pub password_file: PathBuf,
+    pub password: String,
     #[serde(default = "default_registration_url")]
     pub url: String,
     #[serde(default = "default_registration_interval_seconds")]
@@ -352,7 +351,7 @@ mod tests {
             std::fs::remove_file(&path).ok();
             loaded
         };
-        let voice_control = "[voice_control]\naccount_id = \"abc\"\ntoken_file = \"/dev/null\"\n";
+        let voice_control = "[voice_control]\naccount_id = \"abc\"\ntoken = \"abc\"\n";
         assert!(format!("{:#}", load(&format!("{voice_control}operators = []\n")).err().expect("no operators to be refused")).contains("operators"));
         assert!(load(&format!("{voice_control}operators = [\"N0CALL\"]\n")).is_ok());
     }

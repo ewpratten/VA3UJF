@@ -43,9 +43,9 @@ node = 12345
 ambeserver = "127.0.0.1:2460"
 message = "AllStar 12345"
 
-# Registering lets other nodes find this one. The node's password is read from the file, to keep it out of this one
+# Registering lets other nodes find this one
 [allstar.registration]
-password_file = "/etc/va3ujf/allstar_password"
+password = "hunter2"
 
 # Posts the node's links to AllStarLink's stats page
 [allstar.statpost]
@@ -65,12 +65,12 @@ name = "Weekly Net ends"
 cron = "0 20 * * 2"
 actions = [{ unlink = "54321" }]
 
-# An EchoLink node, which is how stations on EchoLink reach the repeater. Logging in lets them find it and be recognised when they call,
-# and the password is read from the file, to keep it out of this one. Without it, only the stations listed under [echolink.stations] can link
+# An EchoLink node, which is how stations on EchoLink reach the repeater. Logging in lets them find it and be recognised when they call.
+# Without a password, only the stations listed under [echolink.stations] can link
 # [echolink]
 # callsign = "N0CALL-L"
 # ambeserver = "127.0.0.1:2460"
-# password_file = "/etc/va3ujf/echolink_password"
+# password = "hunter2"
 # description = "Test node"
 
 # Stations can be reached at a fixed audio address instead of through the directory, which also sets where each is expected to call in from
@@ -88,10 +88,10 @@ actions = [{ unlink = "54321" }]
 # Operators manage the node by calling the station's own callsign over RF, in plain language, like "link to AllStar node 5 4 3 2 1". What they say is
 # transcribed here, and a language model reached through a Cloudflare AI Gateway carries it out with tools that link, unlink and report on the links.
 # The reply is spoken, so [speech] is needed. Only the listed callsigns are obeyed, and D-STAR doesn't authenticate callsigns, so treat this as a convenience
-# rather than a lock. The gateway's token is read from the file, and the Docker image carries the speech recognition model in the default directory
+# rather than a lock. The Docker image carries the speech recognition model in the default directory
 # [voice_control]
 # operators = ["N0CALL"]
 # account_id = "0123456789abcdef0123456789abcdef"
-# token_file = "/etc/va3ujf/gateway_token"
+# token = "gateway-token"
 # gateway_id = "va3ujf"
 # model = "@cf/zai-org/glm-5.3-flash"

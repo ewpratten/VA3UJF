@@ -60,7 +60,7 @@ mod tests {
     #[tokio::test]
     async fn speech_at_the_vocoders_sample_rate_is_transcribed() {
         let Some(directory) = std::env::var_os("VA3UJF_STT_DIRECTORY").map(std::path::PathBuf::from) else { return };
-        let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = \"abc\"\ntoken_file = \"/dev/null\"\nstt_directory = {:?}", directory.display().to_string())).unwrap();
+        let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = \"abc\"\ntoken = \"abc\"\nstt_directory = {:?}", directory.display().to_string())).unwrap();
         let wav = std::fs::read(directory.join("test_wavs/0.wav")).unwrap();
         let samples: Vec<i16> = wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]])).collect();
         let text = Transcriber::load(&config).await.unwrap().transcribe(resample(&samples, 16000, 8000)).await.unwrap();

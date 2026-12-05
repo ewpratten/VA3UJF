@@ -35,7 +35,7 @@ pub struct Directory {
     callsign: String,
     description: String,
     servers: Vec<String>,
-    password_file: Option<std::path::PathBuf>,
+    password: Option<String>,
     configured: HashMap<String, String>,
     cache: Mutex<Cache>,
 }
@@ -88,11 +88,11 @@ fn reply_complete(reply: &[u8]) -> bool {
 impl Directory {
     pub fn new(echolink: &Echolink) -> Self {
         let configured = echolink.stations.iter().map(|(callsign, address)| (callsign.to_uppercase(), address.clone())).collect();
-        Directory { callsign: echolink.callsign.clone(), description: echolink.description.clone(), servers: echolink.servers.clone(), password_file: echolink.password_file.clone(), configured, cache: Mutex::new(Cache::default()) }
+        Directory { callsign: echolink.callsign.clone(), description: echolink.description.clone(), servers: echolink.servers.clone(), password: echolink.password.clone(), configured, cache: Mutex::new(Cache::default()) }
     }
 
     pub fn can_log_in(&self) -> bool {
-        self.password_file.is_some()
+        self.password.is_some()
     }
 
     // Ask every address of every directory server in turn until one answers
@@ -133,10 +133,9 @@ impl Directory {
 
     // Tell the directory the node is here, and whether it's free for a call
     pub async fn log_in(&self, busy: bool) -> anyhow::Result<()> {
-        let Some(password_file) = &self.password_file else { bail!("no password is configured") };
-        let password = tokio::fs::read_to_string(password_file).await.with_context(|| format!("couldn't read {}", password_file.display()))?;
+        let Some(password) = &self.password else { bail!("no password is configured") };
         let time = chrono::Local::now().format("%H:%M").to_string();
-        let reply = self.exchange(&login_message(&self.callsign, password.trim(), busy, &time, &self.description)).await?;
+        let reply = self.exchange(&login_message(&self.callsign, password, busy, &time, &self.description)).await?;
         if reply != b"OK" {
             bail!("the directory replied {:?}", String::from_utf8_lossy(&reply).trim());
         }

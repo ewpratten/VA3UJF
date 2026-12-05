@@ -203,9 +203,8 @@ pub struct Agent {
 
 impl Agent {
     pub async fn connect(config: &VoiceControl, controls: Controls) -> anyhow::Result<Self> {
-        let token = tokio::fs::read_to_string(&config.token_file).await.with_context(|| format!("couldn't read {}", config.token_file.display()))?;
-        let token = token.trim();
-        anyhow::ensure!(!token.is_empty(), "{} is empty", config.token_file.display());
+        let token = config.token.as_str();
+        anyhow::ensure!(!token.is_empty(), "the gateway token is empty");
         let mut headers = HeaderMap::new();
         headers.insert("cf-aig-authorization", HeaderValue::from_str(&format!("Bearer {token}")).context("the gateway token isn't a valid header")?);
         let base_url = format!("https://gateway.ai.cloudflare.com/v1/{}/{}/workers-ai/v1", config.account_id, config.gateway_id);
@@ -251,11 +250,11 @@ mod tests {
         assert_eq!(speakable("All done"), "All done");
     }
 
-    // Talks to the real gateway, so it only runs where VA3UJF_GATEWAY_TOKEN_FILE and VA3UJF_GATEWAY_ACCOUNT_ID say how
+    // Talks to the real gateway, so it only runs where VA3UJF_GATEWAY_TOKEN and VA3UJF_GATEWAY_ACCOUNT_ID say how
     #[tokio::test]
     async fn the_model_uses_its_tools_through_the_gateway() {
-        let (Some(token_file), Ok(account_id)) = (std::env::var_os("VA3UJF_GATEWAY_TOKEN_FILE"), std::env::var("VA3UJF_GATEWAY_ACCOUNT_ID")) else { return };
-        let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = {account_id:?}\ntoken_file = {:?}", token_file.to_string_lossy())).unwrap();
+        let (Ok(token), Ok(account_id)) = (std::env::var("VA3UJF_GATEWAY_TOKEN"), std::env::var("VA3UJF_GATEWAY_ACCOUNT_ID")) else { return };
+        let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = {account_id:?}\ntoken = {token:?}")).unwrap();
         let station: Station = toml::from_str("callsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0").unwrap();
         let (reflector_commands, mut commands) = mpsc::channel(4);
         let reflector: crate::config::Reflector = toml::from_str("name = \"DCS405\"\nprotocol = \"dcs\"\naddress = \"192.0.2.1\"").unwrap();

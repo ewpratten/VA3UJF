@@ -26,8 +26,7 @@ fn registration_accepted(response: &Value) -> bool {
 }
 
 async fn register_once(client: &reqwest::Client, node: u32, iax_port: u16, registration: &Registration) -> anyhow::Result<Value> {
-    let password = tokio::fs::read_to_string(&registration.password_file).await.map_err(|error| anyhow::anyhow!("couldn't read {}: {error}", registration.password_file.display()))?;
-    let response = client.post(&registration.url).json(&registration_request(node, iax_port, password.trim())).send().await?.error_for_status()?;
+    let response = client.post(&registration.url).json(&registration_request(node, iax_port, &registration.password)).send().await?.error_for_status()?;
     Ok(response.json().await?)
 }
 
