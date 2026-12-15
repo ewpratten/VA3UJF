@@ -21,13 +21,19 @@ use tokio::sync::mpsc;
 
 const MAX_TOOL_TURNS: usize = 4;
 
-// What the tools act on
+/// What the tools act on
 pub struct Controls {
+    /// AllStar node, if enabled
     pub allstar: Option<allstar::Handle>,
+    /// EchoLink node, if enabled
     pub echolink: Option<echolink::Handle>,
+    /// Commands for the reflector link manager
     pub reflector_commands: mpsc::Sender<reflector::Command>,
+    /// Known reflectors, for resolving names the operator says
     pub reflectors: Directory,
+    /// The station's configuration
     pub station: Station,
+    /// Shared state, for reporting status
     pub shared: Shared,
 }
 
@@ -181,7 +187,7 @@ impl Tool for StatusTool {
     }
 }
 
-// Numbers and callsigns are read out one character at a time, the way they're said on air
+/// Numbers and callsigns are read out one character at a time, the way they're said on air
 pub fn speakable(text: &str) -> String {
     text.split_whitespace()
         .map(|word| {
@@ -195,6 +201,7 @@ pub fn speakable(text: &str) -> String {
         .join(" ")
 }
 
+/// Language model agent that turns operator requests into link actions through AI Gateway
 pub struct Agent {
     client: openai::CompletionsClient,
     model: String,
@@ -202,6 +209,7 @@ pub struct Agent {
 }
 
 impl Agent {
+    /// Create an agent that talks to Workers AI through the configured AI Gateway
     pub async fn connect(config: &VoiceControl, controls: Controls) -> anyhow::Result<Self> {
         let token = config.token.as_str();
         anyhow::ensure!(!token.is_empty(), "the gateway token is empty");
@@ -212,7 +220,7 @@ impl Agent {
         Ok(Agent { client, model: config.model.clone(), controls: Arc::new(controls) })
     }
 
-    // What to do about what an operator said, answered in a sentence that's fit to be spoken
+    /// What to do about what an operator said, answered in a sentence that's fit to be spoken
     pub async fn respond(&self, request: &str) -> anyhow::Result<String> {
         let controls = &self.controls;
         let mut networks = vec!["D-STAR reflectors"];

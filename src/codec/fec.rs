@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-// What a frame of silence looks like on the air. It's a repeated pattern rather than real voice, so it says nothing about the link
+/// What a frame of silence looks like on the air. It's a repeated pattern rather than real voice, so it says nothing about the link
 pub const SILENCE: [u8; 9] = [0xEE, 0xC2, 0xA1, 0xC8, 0x42, 0x6E, 0x52, 0x51, 0xC3];
 
 // The 72 bits of a frame are three interleaved codewords. A and B are protected by Golay(24,12), and C isn't
@@ -72,7 +72,7 @@ fn gather(frame: &[u8; 9], positions: &[usize; 24]) -> u32 {
     positions.iter().fold(0, |word, position| word << 1 | (frame[position >> 3] >> (7 - (position & 7)) & 1) as u32)
 }
 
-// How many of a frame's bits the error correction had to fix. The frame is as the modem delivers it
+/// How many of a frame's bits the error correction had to fix. The frame is as the modem delivers it
 pub fn bit_errors(frame: &[u8; 9]) -> u32 {
     let (received_a, received_b) = (gather(frame, &A_BITS), gather(frame, &B_BITS));
     let (data_a, valid_a) = decode(received_a);
@@ -84,11 +84,12 @@ pub fn bit_errors(frame: &[u8; 9]) -> u32 {
     (encode(data_a) ^ received_a).count_ones() + (encode(data_b) ^ scramble ^ received_b).count_ones()
 }
 
+/// Helpers for building voice frames with known contents in tests
 #[cfg(test)]
 pub mod testing {
     use super::*;
 
-    // Builds the frame a radio would send for two data words, with a third codeword that's just carried along
+    /// Builds the frame a radio would send for two data words, with a third codeword that's just carried along
     pub fn frame_for(data_a: u32, data_b: u32) -> [u8; 9] {
         let (a, b) = (encode(data_a), encode(data_b) ^ scrambler(data_a));
         let mut frame = [0u8; 9];
@@ -100,7 +101,7 @@ pub mod testing {
         frame
     }
 
-    // The same frame with one of its bits flipped
+    /// The same frame with one of its bits flipped
     pub fn damaged(mut frame: [u8; 9], position: usize) -> [u8; 9] {
         frame[position >> 3] ^= 0x80 >> (position & 7);
         frame

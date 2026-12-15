@@ -15,6 +15,7 @@ const SOURCES: [&str; 5] = ["rf", "reflector", "allstar", "echolink", "m17"];
 // Bit error rates worth telling apart, as percentages
 const BER_BUCKETS: [f64; 8] = [0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0];
 
+/// Prometheus metrics for the hotspot
 pub struct Metrics {
     registry: Registry,
     modem_connected: IntGauge,
@@ -46,6 +47,7 @@ fn gauge_vec(registry: &Registry, name: &str, help: &str, labels: &[&str]) -> In
 }
 
 impl Metrics {
+    /// Register every metric in a fresh registry
     pub fn new() -> Self {
         let registry = Registry::new();
         let build_info = gauge_vec(&registry, "va3ujf_build_info", "The version of the controller that's running", &["version"]);
@@ -79,7 +81,7 @@ impl Metrics {
         }
     }
 
-    // Count what happened
+    /// Count what happened
     pub fn record(&self, event: &Event) {
         match event {
             Event::Transmission { source, seconds, .. } => {
@@ -97,7 +99,7 @@ impl Metrics {
         }
     }
 
-    // Take what's true right now from the status
+    /// Take what's true right now from the status
     pub fn update(&self, snapshot: &Snapshot) {
         self.modem_connected.set(snapshot.modem_connected as i64);
         self.transmitting.set(snapshot.current.is_some() as i64);
@@ -121,6 +123,7 @@ impl Metrics {
         }
     }
 
+    /// Every metric in Prometheus text format
     pub fn encode(&self) -> String {
         let mut text = Vec::new();
         TextEncoder::new().encode(&self.registry.gather(), &mut text).expect("metrics encode as text");
@@ -128,7 +131,7 @@ impl Metrics {
     }
 }
 
-// Start counting events as they happen
+/// Start counting events as they happen
 pub fn start(shared: &Shared) -> Arc<Metrics> {
     let metrics = Arc::new(Metrics::new());
     let mut events = shared.subscribe_events();

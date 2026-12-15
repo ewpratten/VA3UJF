@@ -14,6 +14,7 @@ const TEXT_LENGTH: usize = 20;
 const TEXT_BLOCK_LENGTH: usize = 5;
 const BLOCK_PAYLOAD_LENGTH: usize = 5;
 
+/// Something completed by a run of slow data
 #[derive(Debug, PartialEq)]
 pub enum Decoded {
     // The text message so far, which fills in five characters at a time
@@ -26,6 +27,7 @@ pub enum Decoded {
     Other { kind: &'static str, bytes: Vec<u8> },
 }
 
+/// Reassembles slow data from voice frames
 pub struct Decoder {
     first_half: Option<[u8; 3]>,
     text: [u8; TEXT_LENGTH],
@@ -40,12 +42,14 @@ impl Default for Decoder {
 }
 
 impl Decoder {
-    // Each transmission starts afresh
+    /// Forget everything decoded so far
+    ///
+    /// Each transmission starts afresh
     pub fn reset(&mut self) {
         *self = Self::default();
     }
 
-    // Feed one voice frame's slow data, returning whatever it completes
+    /// Feed one voice frame's slow data, returning whatever it completes
     pub fn push(&mut self, slow_data: [u8; 3]) -> Option<Decoded> {
         if slow_data == SYNC_SLOW_DATA {
             self.first_half = None;

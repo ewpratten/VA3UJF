@@ -23,32 +23,37 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
-// How the node is named in the status and the transmission log
+/// How the node is named in the status and the transmission log
 pub const LINK_NAME: &str = "allstar";
+/// Router port kind the AllStar bridge attaches as
 pub const LINK_KIND: &str = "allstar";
 
+/// Whether a link only listens or also transmits
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum LinkMode {
     Monitor,
     Transceive,
 }
 
+/// Request sent to the running node
 pub enum Command {
     Link { node: String, mode: LinkMode, permanent: bool },
     Unlink { node: Option<String> },
 }
 
+/// Cloneable handle for sending commands to the running node
 #[derive(Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
 }
 
+/// Create a command handle and the receiver the node reads from
 pub fn channel() -> (Handle, mpsc::Receiver<Command>) {
     let (commands, receiver) = mpsc::channel(16);
     (Handle { commands }, receiver)
 }
 
-// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its schedule
+/// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its schedule
 pub fn start(allstar: Allstar, station: Station, shared: Shared, router: &mut Router, speaker: Option<Speaker>) -> Handle {
     let (bridge_to_node, from_bridge) = mpsc::channel(256);
     let (node_to_bridge, from_node) = mpsc::channel(256);
@@ -80,6 +85,7 @@ pub fn start(allstar: Allstar, station: Station, shared: Shared, router: &mut Ro
     handle
 }
 
+/// A validated link or unlink action
 #[derive(Debug, PartialEq)]
 pub enum Step {
     Link { target: String, mode: LinkMode, permanent: bool },
@@ -93,6 +99,7 @@ fn target_node(text: &str) -> anyhow::Result<String> {
     Ok(text.to_string())
 }
 
+/// Turn a configured action into a step, checking it names a valid node
 pub fn step(action: &Action) -> anyhow::Result<Step> {
     match (&action.link, &action.unlink) {
         (Some(node), None) => Ok(Step::Link { target: target_node(node)?, mode: if action.monitor { LinkMode::Monitor } else { LinkMode::Transceive }, permanent: action.permanent }),
@@ -102,6 +109,7 @@ pub fn step(action: &Action) -> anyhow::Result<Step> {
     }
 }
 
+/// Check every schedule entry has a valid cron expression and valid actions
 pub fn validate_schedule(schedule: &[ScheduleEntry]) -> anyhow::Result<()> {
     for entry in schedule {
         Cron::from_str(&entry.cron).with_context(|| format!("schedule {:?} has a bad cron expression", entry.name))?;
@@ -113,6 +121,7 @@ pub fn validate_schedule(schedule: &[ScheduleEntry]) -> anyhow::Result<()> {
 }
 
 impl Handle {
+    /// Send a configured link or unlink action to the node
     pub async fn run_action(&self, action: &Action) -> anyhow::Result<()> {
         let command = match step(action)? {
             Step::Link { target, mode, permanent } => Command::Link { node: target, mode, permanent },
@@ -122,7 +131,7 @@ impl Handle {
     }
 }
 
-// Run each schedule entry at its cron times, publishing the upcoming runs for the web UI
+/// Run each schedule entry at its cron times, publishing the upcoming runs for the web UI
 pub async fn run_schedule(allstar: Allstar, handle: Handle, shared: Shared) {
     let entries: Vec<(&ScheduleEntry, Cron)> = allstar.schedule.iter().filter_map(|entry| Cron::from_str(&entry.cron).ok().map(|cron| (entry, cron))).collect();
     if entries.is_empty() {

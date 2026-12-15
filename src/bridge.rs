@@ -21,15 +21,20 @@ const AUDIO_STREAM_TIMEOUT: Duration = Duration::from_millis(300);
 const ENCODER_DRAIN_TIMEOUT: Duration = Duration::from_millis(500);
 const DECODER_DRAIN_TIMEOUT: Duration = Duration::from_millis(500);
 
+/// How a bridge presents its traffic on D-STAR
 pub struct Settings {
-    // How the bridge is named in the log and the status page
+    /// How the bridge is named in the log and the status page
     pub name: &'static str,
+    /// AMBEserver address the bridge vocodes through
     pub ambeserver: String,
 
-    // Shown as the "name" on radios that display it, with a text message beside it
+    /// Shown as the "name" on radios that display it, with a text message beside it
     pub suffix: String,
+    /// Slow data text message sent alongside the bridge's traffic
     pub message: String,
+    /// Gain applied to audio decoded from D-STAR, in dB
     pub rx_gain_db: f32,
+    /// Gain applied to audio before encoding to D-STAR, in dB
     pub tx_gain_db: f32,
 }
 
@@ -301,7 +306,7 @@ async fn connect_vocoder(ambeserver: String) -> anyhow::Result<Vocoder> {
     Vocoder::connect(address).await
 }
 
-// Run the bridge, taking D-STAR frames from the router and handing back audio, and turning audio it's given into D-STAR frames
+/// Run the bridge, taking D-STAR frames from the router and handing back audio, and turning audio it's given into D-STAR frames
 pub async fn run(settings: Settings, station: Station, shared: Shared, port: Port, mut from_audio: mpsc::Receiver<Audio>, to_audio: mpsc::Sender<Audio>) -> anyhow::Result<()> {
     let Port { to_router, mut from_router } = port;
 

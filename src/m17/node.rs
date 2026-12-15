@@ -374,7 +374,7 @@ impl Node {
     }
 }
 
-// Run the node, taking commands and audio from the bridge, and handing back the audio the reflector sends
+/// Run the node, taking commands and audio from the bridge, and handing back the audio the reflector sends
 pub async fn run(m17: M17, station: Station, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
     let socket = Arc::new(UdpSocket::bind("0.0.0.0:0").await?);
     let (resolved, mut resolved_receiver) = mpsc::channel(4);

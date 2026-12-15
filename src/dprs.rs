@@ -12,7 +12,9 @@ const NMEA_SYMBOL: char = 'K';
 // Path elements that mark a packet as already from the internet, or as not to be put on it
 const UNGATEABLE_HOPS: [&str; 4] = ["TCPIP", "TCPXX", "NOGATE", "RFONLY"];
 
-// GPS blocks carry a sentence five bytes at a time
+/// Reassembles D-PRS sentences from GPS slow data blocks
+///
+/// GPS blocks carry a sentence five bytes at a time
 #[derive(Default)]
 pub struct Sentences {
     buffer: Vec<u8>,
@@ -20,7 +22,7 @@ pub struct Sentences {
 }
 
 impl Sentences {
-    // Feed one GPS block's payload, returning the TNC-2 line once a sentence with a valid CRC completes
+    /// Feed one GPS block's payload, returning the TNC-2 line once a sentence with a valid CRC completes
     pub fn push(&mut self, payload: &[u8]) -> Option<String> {
         self.buffer.extend(payload);
         if self.buffer.len() > MAX_BUFFERED_BYTES {
@@ -84,7 +86,7 @@ fn parse_nmea(sentence: &[u8]) -> Option<String> {
     Some(format!("${body}"))
 }
 
-// The line to gate for a report heard from a station: a TNC-2 line as it is, or an NMEA position made into one from the station's callsign
+/// The line to gate for a report heard from a station: a TNC-2 line as it is, or an NMEA position made into one from the station's callsign
 pub fn aprs_line(callsign: &str, line: &str) -> Option<String> {
     if !line.starts_with('$') {
         return Some(line.to_string());
@@ -108,7 +110,7 @@ fn parse_sentence(sentence: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(payload).trim_end().to_string())
 }
 
-// Add this station's IGate to the path, as for a packet heard directly over RF. Reports that already went through an IGate are refused
+/// Add this station's IGate to the path, as for a packet heard directly over RF. Reports that already went through an IGate are refused
 pub fn gate(line: &str, igate: &str) -> Option<String> {
     let (header, body) = line.split_once(':')?;
     let hops: Vec<&str> = header.split(['>', ',']).collect();
@@ -121,11 +123,14 @@ pub fn gate(line: &str, igate: &str) -> Option<String> {
     Some(format!("{header},qAR,{igate}:{body}"))
 }
 
-// A position, as the report gives it
+/// A position, as the report gives it
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Fix {
+    /// Latitude in decimal degrees, positive north
     pub latitude: f64,
+    /// Longitude in decimal degrees, positive east
     pub longitude: f64,
+    /// Text following the position
     pub comment: String,
 }
 
@@ -159,7 +164,7 @@ fn nmea_fix(sentence: &str) -> Option<Fix> {
     Some(Fix { latitude: degrees(&format!("{latitude}{north}"), 2, 'S')?, longitude: degrees(&format!("{longitude}{east}"), 3, 'W')?, comment: String::new() })
 }
 
-// The position in a position report: a TNC-2 line carrying an uncompressed or compressed APRS position, or a bare NMEA sentence
+/// The position in a position report: a TNC-2 line carrying an uncompressed or compressed APRS position, or a bare NMEA sentence
 pub fn parse_fix(line: &str) -> Option<Fix> {
     if line.starts_with('$') {
         return nmea_fix(line);
@@ -180,6 +185,7 @@ pub fn parse_fix(line: &str) -> Option<Fix> {
     Some(Fix { latitude, longitude, comment: report.get(13..).unwrap_or_default().trim().to_string() })
 }
 
+/// Builders for slow data as radios send it, for tests
 #[cfg(test)]
 pub mod testing {
     use super::*;
@@ -188,13 +194,13 @@ pub mod testing {
     const SLOW_DATA_SCRAMBLER: [u8; 3] = [0x70, 0x4F, 0x93];
     const BLOCK_TYPE_GPS: u8 = 0x30;
 
-    // Lay a sentence out the way a radio sends it: sync, then scrambled GPS blocks of five bytes over two frames each
+    /// Lay a sentence out the way a radio sends it: sync, then scrambled GPS blocks of five bytes over two frames each
     pub fn slow_data_frames(payload: &str) -> Vec<[u8; 3]> {
         let crc = crc_ccitt(payload.as_bytes());
         gps_frames(&format!("$$CRC{crc:04X},{payload}"))
     }
 
-    // Any text as GPS blocks, with the last one padded and its length saying so
+    /// Any text as GPS blocks, with the last one padded and its length saying so
     pub fn gps_frames(text: &str) -> Vec<[u8; 3]> {
         let mut frames = vec![SYNC_SLOW_DATA];
         for chunk in text.as_bytes().chunks(5) {

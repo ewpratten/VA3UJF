@@ -4,8 +4,10 @@ use crc::{Algorithm, Crc};
 use zerocopy::byteorder::{BigEndian, U16};
 use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes, KnownLayout, Unaligned};
 
+/// UDP port M17 reflectors listen on by default
 pub const DEFAULT_PORT: u16 = 17000;
 const STREAM_PACKET_SIZE: usize = 54;
+/// Frame number flag marking the last packet of a stream
 pub const LAST_FRAME_FLAG: u16 = 0x8000;
 
 const STREAM_MAGIC: [u8; 4] = *b"M17 ";
@@ -18,7 +20,7 @@ const VOICE_3200_TYPE: u16 = 0x0005;
 const CRC_M17: Algorithm<u16> = Algorithm { width: 16, poly: 0x5935, init: 0xFFFF, refin: false, refout: false, xorout: 0x0000, check: 0x772B, residue: 0x0000 };
 const CRC: Crc<u16> = Crc::<u16>::new(&CRC_M17);
 
-// What a reflector says outside of a stream
+/// What a reflector says outside of a stream
 #[derive(Debug, PartialEq)]
 pub enum Control {
     Ack,
@@ -28,7 +30,7 @@ pub enum Control {
     Pong,
 }
 
-// A callsign as the 48 bits it's packed into: the first character is the least significant base-40 digit
+/// A callsign as the 48 bits it's packed into: the first character is the least significant base-40 digit
 pub fn encode_address(callsign: &str) -> [u8; 6] {
     if callsign == "@ALL" {
         return BROADCAST_ADDRESS;
@@ -41,6 +43,7 @@ pub fn encode_address(callsign: &str) -> [u8; 6] {
     value.to_be_bytes()[2..].try_into().unwrap()
 }
 
+/// Unpack a 48-bit M17 address into a callsign
 pub fn decode_address(address: [u8; 6]) -> String {
     if address == BROADCAST_ADDRESS {
         return "@ALL".to_string();
@@ -58,18 +61,22 @@ fn addressed(magic: &[u8; 4], callsign: &str) -> Vec<u8> {
     [&magic[..], &encode_address(callsign)].concat()
 }
 
+/// Build a `CONN` packet linking `callsign` to `module`
 pub fn connect_packet(callsign: &str, module: u8) -> Vec<u8> {
     [addressed(b"CONN", callsign), vec![module]].concat()
 }
 
+/// Build a `DISC` packet unlinking `callsign`
 pub fn disconnect_packet(callsign: &str) -> Vec<u8> {
     addressed(b"DISC", callsign)
 }
 
+/// Build a `PONG` answering a reflector's ping
 pub fn pong_packet(callsign: &str) -> Vec<u8> {
     addressed(b"PONG", callsign)
 }
 
+/// Parse a reflector control packet, or `None` if it isn't one
 pub fn parse_control(packet: &[u8]) -> Option<Control> {
     match (packet.get(..4)?, packet.len()) {
         (b"ACKN", _) => Some(Control::Ack),
@@ -81,22 +88,27 @@ pub fn parse_control(packet: &[u8]) -> Option<Control> {
     }
 }
 
-// One 40 ms slice of a voice stream, carrying the whole link setup frame beside its two frames of Codec 2
+/// One 40 ms slice of a voice stream, carrying the whole link setup frame beside its two frames of Codec 2
 #[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct StreamPacket {
     magic: [u8; 4],
+    /// Identifier shared by every packet of one stream
     pub stream_id: U16<BigEndian>,
     destination: [u8; 6],
+    /// Encoded address of the speaking station
     pub source: [u8; 6],
     frame_type: U16<BigEndian>,
     meta: [u8; 14],
+    /// Frame counter, with `LAST_FRAME_FLAG` set on the final packet
     pub frame_number: U16<BigEndian>,
+    /// Two frames of Codec 2 3200 voice
     pub payload: [u8; 16],
     crc: U16<BigEndian>,
 }
 
 impl StreamPacket {
+    /// Build a broadcast voice packet from `source` with its CRC filled in
     pub fn voice(stream_id: u16, source: &str, frame_number: u16, payload: [u8; 16]) -> Self {
         let mut packet = Self::new_zeroed();
         packet.magic = STREAM_MAGIC;
@@ -110,11 +122,14 @@ impl StreamPacket {
         packet
     }
 
+    /// Parse a stream packet, or `None` if it has the wrong size or magic
     pub fn parse(packet: &[u8]) -> Option<Self> {
         Self::read_from_bytes(packet).ok().filter(|stream| stream.magic == STREAM_MAGIC)
     }
 
-    // Reflectors pass on the type of whoever spoke, so the older layout and the one that replaced it both mean clear 3200 voice
+    /// Whether the packet's type is unencrypted Codec 2 3200 voice in either layout
+    ///
+    /// Reflectors pass on the type of whoever spoke, so the older layout and the one that replaced it both mean clear 3200 voice
     pub fn is_unencrypted_voice_3200(&self) -> bool {
         let frame_type = self.frame_type.get();
         match frame_type >> 12 {
@@ -123,6 +138,7 @@ impl StreamPacket {
         }
     }
 
+    /// Whether this is the last packet of the stream
     pub fn is_last(&self) -> bool {
         self.frame_number.get() & LAST_FRAME_FLAG != 0
     }

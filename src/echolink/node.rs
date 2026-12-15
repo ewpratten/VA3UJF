@@ -413,6 +413,7 @@ impl Node {
     }
 }
 
+/// Run the node: accept and place calls, relay audio with the bridge, and handle commands
 pub async fn run(echolink: Echolink, directory: Arc<Directory>, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
     let audio_socket = Arc::new(UdpSocket::bind(("0.0.0.0", echolink.udp_port)).await.with_context(|| format!("couldn't bind EchoLink audio port {}", echolink.udp_port))?);
     let control_socket = Arc::new(UdpSocket::bind(("0.0.0.0", echolink.udp_port + 1)).await.with_context(|| format!("couldn't bind EchoLink control port {}", echolink.udp_port + 1))?);

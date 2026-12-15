@@ -9,11 +9,13 @@ use std::sync::Arc;
 const MODEL_SAMPLE_RATE: u32 = 16000;
 const VOCODER_SAMPLE_RATE: u32 = 8000;
 
+/// Speech recognizer running a local Moonshine model
 pub struct Transcriber {
     recognizer: Arc<OfflineRecognizer>,
 }
 
 impl Transcriber {
+    /// Load the Moonshine model files from the configured directory
     pub async fn load(config: &VoiceControl) -> anyhow::Result<Self> {
         let directory = config.stt_directory.clone();
         let threads = config.threads;
@@ -38,7 +40,7 @@ impl Transcriber {
         Ok(Transcriber { recognizer: Arc::new(recognizer) })
     }
 
-    // The words in a stretch of the vocoder's 8 kHz audio
+    /// The words in a stretch of the vocoder's 8 kHz audio
     pub async fn transcribe(&self, samples: Vec<i16>) -> anyhow::Result<String> {
         let recognizer = self.recognizer.clone();
         tokio::task::spawn_blocking(move || {

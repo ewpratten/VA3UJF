@@ -2,6 +2,7 @@
 
 use oxideav_gsm::{DecoderState, EncoderState, UnpackedFrame, FRAME_SAMPLES, GSM_BYTE_FRAME_LEN};
 
+/// GSM frames carried in each 80 ms voice packet
 pub const GSM_FRAMES_PER_PACKET: usize = 4;
 const RTP_HEADER_LENGTH: usize = 12;
 const RTP_VERSION_BYTE: u8 = 0xC0;
@@ -18,6 +19,7 @@ const SDES_EMAIL: u8 = 3;
 const SDES_PHONE: u8 = 4;
 const MAX_CALLSIGN_LENGTH: usize = 32;
 
+/// A control packet from a remote station
 #[derive(Debug, PartialEq)]
 pub enum Control {
     Hello { callsign: String, name: String },
@@ -45,7 +47,7 @@ fn pad_and_measure(packet: &mut Vec<u8>) {
     packet[2..4].copy_from_slice(&words.to_be_bytes());
 }
 
-// Says who we are: the callsign, padded so the name starts at a fixed column, and the name
+/// Says who we are: the callsign, padded so the name starts at a fixed column, and the name
 pub fn hello(callsign: &str, name: &str) -> Vec<u8> {
     let mut packet = vec![RTCP_VERSION << 6 | 1, RTCP_SDES, 0, 0, 0, 0, 0, 0];
     add_text(&mut packet, SDES_CNAME, "CALLSIGN");
@@ -57,6 +59,7 @@ pub fn hello(callsign: &str, name: &str) -> Vec<u8> {
     with_receiver_report(packet)
 }
 
+/// Build the RTCP BYE packet that ends a call
 pub fn bye() -> Vec<u8> {
     let mut packet = vec![RTCP_VERSION << 6 | 1, RTCP_BYE, 0, 0, 0, 0, 0, 0];
     add_text_without_item(&mut packet, "jan2002");
@@ -107,6 +110,7 @@ fn sdes_item(subpacket: &[u8], wanted: u8) -> Option<String> {
     None
 }
 
+/// Parse a compound RTCP packet into a hello or bye, ignoring anything else
 pub fn parse_control(data: &[u8]) -> Option<Control> {
     let subpackets = subpackets(data)?;
     if subpackets.iter().any(|(kind, _)| *kind == RTCP_BYE) {
@@ -119,7 +123,7 @@ pub fn parse_control(data: &[u8]) -> Option<Control> {
     (!callsign.is_empty()).then(|| Control::Hello { callsign, name: name.trim().to_string() })
 }
 
-// Four GSM frames, 80 ms of speech, in one packet
+/// Four GSM frames, 80 ms of speech, in one packet
 pub fn voice_packet(sequence: u16, frames: &[[u8; GSM_BYTE_FRAME_LEN]]) -> Vec<u8> {
     let mut packet = vec![RTP_VERSION_BYTE, PAYLOAD_TYPE_GSM];
     packet.extend(sequence.to_be_bytes());
@@ -128,7 +132,7 @@ pub fn voice_packet(sequence: u16, frames: &[[u8; GSM_BYTE_FRAME_LEN]]) -> Vec<u
     packet
 }
 
-// The GSM frames in an audio packet. Anything else on the audio port, like text messages, isn't audio
+/// The GSM frames in an audio packet. Anything else on the audio port, like text messages, isn't audio
 pub fn parse_voice(data: &[u8]) -> Option<Vec<&[u8]>> {
     if data.len() < RTP_HEADER_LENGTH + GSM_BYTE_FRAME_LEN || data[0] != RTP_VERSION_BYTE || data[1] != PAYLOAD_TYPE_GSM {
         return None;
@@ -136,10 +140,12 @@ pub fn parse_voice(data: &[u8]) -> Option<Vec<&[u8]>> {
     Some(data[RTP_HEADER_LENGTH..].chunks_exact(GSM_BYTE_FRAME_LEN).collect())
 }
 
+/// Stateful GSM 06.10 encoder
 #[derive(Default)]
 pub struct Encoder(EncoderState);
 
 impl Encoder {
+    /// Encode up to one frame of samples, padding with silence, into a packed GSM frame
     pub fn encode(&mut self, samples: &[i16]) -> [u8; GSM_BYTE_FRAME_LEN] {
         let mut frame = [0i16; FRAME_SAMPLES];
         frame.iter_mut().zip(samples).for_each(|(slot, sample)| *slot = *sample);
@@ -147,10 +153,12 @@ impl Encoder {
     }
 }
 
+/// Stateful GSM 06.10 decoder
 #[derive(Default)]
 pub struct Decoder(DecoderState);
 
 impl Decoder {
+    /// Decode one packed GSM frame into samples, or `None` if it is malformed
     pub fn decode(&mut self, frame: &[u8]) -> Option<Vec<i16>> {
         let frame = UnpackedFrame::from_gsm_byte_frame(frame).ok()?;
         Some(self.0.decode_frame(&frame).to_vec())

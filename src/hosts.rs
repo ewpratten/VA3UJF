@@ -10,6 +10,7 @@ use tokio::time::sleep;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(3600);
 
+/// Reflectors that can be linked to, shared between the linker and the background refresh
 pub type Directory = Arc<RwLock<Vec<Reflector>>>;
 
 #[derive(Deserialize)]
@@ -64,14 +65,17 @@ fn merge(configured: &[Reflector], pulled: Vec<Reflector>) -> Vec<Reflector> {
     merged
 }
 
+/// A directory holding only the configured reflectors, until the host list is pulled
 pub fn directory(config: &Config) -> Directory {
     Arc::new(RwLock::new(merge(&config.reflectors, Vec::new())))
 }
 
+/// Look up a reflector by name, ignoring case
 pub fn find(directory: &Directory, name: &str) -> Option<Reflector> {
     directory.read().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().find(|reflector| reflector.name.eq_ignore_ascii_case(name)).cloned()
 }
 
+/// Names of every reflector in the directory
 pub fn names(directory: &Directory) -> Vec<String> {
     directory.read().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().map(|reflector| reflector.name.clone()).collect()
 }
@@ -120,7 +124,7 @@ async fn keep_fresh(config: Config, hosts: Hosts, directory: Directory, mut dela
     }
 }
 
-// Fill the directory from the cache, or the network on a first run, then keep it fresh in the background
+/// Fill the directory from the cache, or the network on a first run, then keep it fresh in the background
 pub async fn start(config: &Config, directory: &Directory) {
     let Some(hosts) = config.hosts.clone() else { return };
     let cached = match tokio::fs::read_to_string(&hosts.cache).await {

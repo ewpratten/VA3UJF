@@ -18,7 +18,7 @@ use tokio::time::{interval, Instant};
 const STREAM_TIMEOUT: Duration = Duration::from_secs(2);
 const PORT_DEPTH: usize = 256;
 
-// Who a link's voice reaches, and whose voice reaches it
+/// Who a link's voice reaches, and whose voice reaches it
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Scope {
     // Hears the radio and every other link, and is heard by all of them
@@ -28,9 +28,11 @@ pub enum Scope {
     LocalOnly,
 }
 
-// A link's end of its connection to the router
+/// A link's end of its connection to the router
 pub struct Port {
+    /// Frames the link sends to be routed
     pub to_router: mpsc::Sender<Frame>,
+    /// Frames routed to the link
     pub from_router: mpsc::Receiver<Frame>,
 }
 
@@ -46,6 +48,7 @@ struct Member {
     lagging: bool,
 }
 
+/// Routes D-STAR frames between the radio and every link, one transmission at a time
 pub struct Router {
     inbox: mpsc::Receiver<(usize, Frame)>,
     inbox_sender: mpsc::Sender<(usize, Frame)>,
@@ -77,7 +80,7 @@ fn deliver(members: &mut [Member], sender: usize, frame: &Frame) {
 }
 
 impl Router {
-    // A router with the radio attached, and the radio's port
+    /// A router with the radio attached, and the radio's port
     pub fn new() -> (Self, Port) {
         let (inbox_sender, inbox) = mpsc::channel(PORT_DEPTH);
         let mut router = Router { inbox, inbox_sender, members: Vec::new(), meter: None };
@@ -85,16 +88,17 @@ impl Router {
         (router, radio)
     }
 
+    /// Send the voice of every transmission to the level meter
     pub fn set_meter(&mut self, meter: mpsc::Sender<meter::Input>) {
         self.meter = Some(meter);
     }
 
-    // Connect a link, which is then named in the transmission log by its kind
+    /// Connect a link, which is then named in the transmission log by its kind
     pub fn attach(&mut self, kind: &'static str, scope: Scope) -> Port {
         self.attach_member(kind, scope, scope == Scope::Everyone)
     }
 
-    // Connect a link that speaks for parties of its own, which it reports itself, rather than being one
+    /// Connect a link that speaks for parties of its own, which it reports itself, rather than being one
     pub fn attach_bridge(&mut self, kind: &'static str) -> Port {
         self.attach_member(kind, Scope::Everyone, false)
     }
@@ -115,6 +119,7 @@ impl Router {
         Port { to_router, from_router }
     }
 
+    /// Route frames until every link has gone
     pub async fn run(self, mut taps: RadioTaps, shared: Shared) {
         // The router stops once every link has gone, which needs it to hold no handle on its own inbox
         let Router { mut inbox, inbox_sender, mut members, meter } = self;
@@ -331,12 +336,16 @@ fn is_info_request(header: &Header) -> bool {
     header.your_call == pad::<8>("       I")
 }
 
-// What the repeater does with what it hears directly over RF, before it goes anywhere else
+/// What the repeater does with what it hears directly over RF, before it goes anywhere else
 #[derive(Default)]
 pub struct RadioTaps {
+    /// Where D-PRS reports go on their way to APRS-IS
     pub position_reports: Option<mpsc::Sender<String>>,
+    /// Where spoken status requests go
     pub speaker: Option<Speaker>,
+    /// Where acknowledgement requests go
     pub acks: Option<mpsc::Sender<AckRequest>>,
+    /// Where voice commands go
     pub commands: Option<voice_control::Tap>,
 
     // Whether the stream being heard is a request to the repeater, or a command spoken to it, which goes no further than it
@@ -345,6 +354,7 @@ pub struct RadioTaps {
 }
 
 impl RadioTaps {
+    /// Taps for whichever features are set up
     pub fn new(position_reports: Option<mpsc::Sender<String>>, speaker: Option<Speaker>, acks: Option<mpsc::Sender<AckRequest>>, commands: Option<voice_control::Tap>) -> Self {
         RadioTaps { position_reports, speaker, acks, commands, request_stream: false, command_stream: false }
     }

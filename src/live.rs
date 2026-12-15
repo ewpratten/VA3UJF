@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+/// A live event streamed to the web UI
 #[derive(Clone, Serialize, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {

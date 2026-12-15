@@ -9,129 +9,181 @@ use tokio::sync::{broadcast, watch};
 
 const HEARD_HISTORY: usize = 15;
 
-// How far back the traffic history goes, which is how long a station stays on the flow chart after it's heard
+/// How far back the traffic history goes, which is how long a station stays on the flow chart after it's heard
 pub const TRAFFIC_WINDOW_SECONDS: u64 = 300;
 const TRAFFIC_HISTORY_LIMIT: usize = 300;
 const PEER_LIMIT: usize = 200;
 const EVENT_BACKLOG: usize = 256;
 
-// One party reachable through a link, such as a node linked into AllStar
+/// One party reachable through a link, such as a node linked into AllStar
 #[derive(Clone, Serialize)]
 pub struct PeerStatus {
+    /// Node number or callsign identifying the peer
     pub id: String,
+    /// How the peer is linked, such as `transceive` or `monitor`
     pub mode: &'static str,
+    /// Whether this end made the connection
     pub outbound: bool,
+    /// Whether the peer is connected right now
     pub connected: bool,
 
-    // Either end is transmitting, as opposed to the peer itself talking
+    /// Either end is transmitting, as opposed to the peer itself talking
     pub keyed: bool,
+    /// Whether the peer is transmitting
     pub talking: bool,
 }
 
+/// Status of one link, as shown on the web UI
 #[derive(Clone, Serialize)]
 pub struct LinkStatus {
+    /// Name the link is known by
     pub name: &'static str,
+    /// Kind of link, matching the router's transmission source
     pub kind: &'static str,
 
-    // What the link is aimed at, if it has one place it's pointed. Set while connecting too
+    /// What the link is aimed at, if it has one place it's pointed. Set while connecting too
     pub target: Option<String>,
+    /// Whether the link is up
     pub connected: bool,
+    /// Parties reachable through the link
     pub peers: Vec<PeerStatus>,
 
-    // How the link describes itself out loud, and anything wrong with it worth saying
+    /// How the link describes itself out loud, and anything wrong with it worth saying
     pub spoken: String,
+    /// Problems with the link, spoken after its description
     pub warnings: Vec<String>,
 }
 
+/// Whether one AMBEserver connection is up
 #[derive(Clone, Serialize)]
 pub struct VocoderStatus {
+    /// Name of the bridge using the vocoder
     pub name: &'static str,
+    /// Whether the vocoder is reachable
     pub connected: bool,
 }
 
+/// One transmission, current or finished
 #[derive(Clone, Serialize)]
 pub struct Transmission {
+    /// Kind of link or `rf` the transmission came from
     pub source: &'static str,
+    /// Callsign of whoever transmitted
     pub callsign: String,
+    /// Unix time the transmission started
     pub started_at: u64,
+    /// Length of the transmission in seconds, filled in once it ends
     pub seconds: u64,
 
-    // Whether the sender is a station to keep in the peer list and the traffic history, rather than the repeater speaking for itself or for the parties a link reports on its own
+    /// Whether the sender is a station to keep in the peer list and the traffic history, rather than the repeater speaking for itself or for the parties a link reports on its own
     #[serde(skip)]
     pub tracked: bool,
 }
 
-// A station that's been heard
+/// A station that's been heard
 #[derive(Clone, Serialize)]
 pub struct Peer {
+    /// Callsign the station was heard as
     pub callsign: String,
+    /// Kind of link or `rf` the station was last heard through
     pub via: &'static str,
+    /// Whether the station is transmitting right now
     pub talking: bool,
+    /// Unix time the station was last heard
     pub last_heard: u64,
+    /// Number of transmissions heard from the station
     pub transmissions: u32,
+    /// Total seconds the station has transmitted
     pub seconds: u64,
+    /// Last position the station reported
     pub fix: Option<Fix>,
 
-    // The latest text message sent along with its voice
+    /// The latest text message sent along with its voice
     pub message: String,
 
-    // How its last RF transmission measured up
+    /// Bit error rate of its last RF transmission, as a percentage
+    ///
+    /// How its last RF transmission measured up
     pub ber_percent: Option<f32>,
+    /// Signal strength of its last RF transmission, in dBm
     pub dbm: Option<f32>,
 
-    // For peers reached through a link, whether the link has them right now. None for stations heard directly
+    /// For peers reached through a link, whether the link has them right now. None for stations heard directly
     pub linked: Option<bool>,
 
-    // For peers reached through a link, when they started the transmission that's going on now
+    /// For peers reached through a link, when they started the transmission that's going on now
     pub talking_since: Option<u64>,
 }
 
+/// A scheduled AllStar job and when it runs next
 #[derive(Clone, Serialize)]
 pub struct ScheduledRun {
+    /// Name of the scheduled job
     pub name: String,
+    /// Unix time of the job's next run
     pub next_at: i64,
 }
 
+/// AllStar management details shown on the web UI
 #[derive(Clone, Default, Serialize)]
 pub struct AllstarStatus {
+    /// This node's AllStar node number
     pub node: u32,
 
-    // None when the node isn't set up to register
+    /// Whether the last registration succeeded
+    ///
+    /// None when the node isn't set up to register
     pub registered: Option<bool>,
+    /// Upcoming scheduled jobs
     pub schedule: Vec<ScheduledRun>,
 }
 
+/// EchoLink management details shown on the web UI
 #[derive(Clone, Default, Serialize)]
 pub struct EcholinkStatus {
+    /// This node's EchoLink callsign
     pub callsign: String,
 
-    // None when the node isn't set up to log in
+    /// Whether the node is logged in to the EchoLink directory
+    ///
+    /// None when the node isn't set up to log in
     pub logged_in: Option<bool>,
 }
 
+/// Everything the web UI shows about the hotspot
 #[derive(Clone, Default, Serialize)]
 pub struct Snapshot {
+    /// Whether the modem is open and answering
     pub modem_connected: bool,
+    /// Firmware description the modem reported
     pub modem_firmware: String,
+    /// Status of every link
     pub links: Vec<LinkStatus>,
+    /// The transmission being heard right now
     pub current: Option<Transmission>,
+    /// Most recent finished transmissions, newest first
     pub heard: Vec<Transmission>,
 
-    // Every transmission of the last few minutes. It's sent to the page once, when it connects, and then kept up to date by events
+    /// Every transmission of the last few minutes. It's sent to the page once, when it connects, and then kept up to date by events
     #[serde(skip)]
     pub history: Vec<Transmission>,
+    /// Stations that have been heard
     pub peers: Vec<Peer>,
 
-    // Management details that only AllStar has, beside its link
+    /// Management details that only AllStar has, beside its link
     pub allstar: Option<AllstarStatus>,
+    /// EchoLink details, if EchoLink is configured
     pub echolink: Option<EcholinkStatus>,
 
-    // None when the feature isn't configured
+    /// Whether APRS-IS is connected
+    ///
+    /// None when the feature isn't configured
     pub aprs_connected: Option<bool>,
+    /// Status of every AMBEserver connection
     pub vocoders: Vec<VocoderStatus>,
 }
 
-// The snapshot has one writer at a time, and anything that needs to react to a change can subscribe to it. Events are for what's happening right now, and are gone once they've been seen
+/// The snapshot has one writer at a time, and anything that needs to react to a change can subscribe to it. Events are for what's happening right now, and are gone once they've been seen
 #[derive(Clone)]
 pub struct Shared(Arc<Inner>);
 
@@ -147,28 +199,35 @@ impl Default for Shared {
 }
 
 impl Shared {
+    /// Watch the status snapshot for changes
     pub fn subscribe(&self) -> watch::Receiver<Snapshot> {
         self.0.snapshot.subscribe()
     }
 
+    /// Receive live events as they're emitted
     pub fn subscribe_events(&self) -> broadcast::Receiver<Event> {
         self.0.events.subscribe()
     }
 
-    // Nobody listening is fine
+    /// Send a live event to every subscriber
+    ///
+    /// Nobody listening is fine
     pub fn emit(&self, event: Event) {
         let _ = self.0.events.send(event);
     }
 }
 
+/// Current Unix time in seconds, or 0 if the clock is before the epoch
 pub fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs())
 }
 
+/// Change the snapshot in place, notifying subscribers
 pub fn update(shared: &Shared, change: impl FnOnce(&mut Snapshot)) {
     shared.0.snapshot.send_modify(change);
 }
 
+/// A copy of the current snapshot
 pub fn read(shared: &Shared) -> Snapshot {
     shared.0.snapshot.borrow().clone()
 }
@@ -186,7 +245,7 @@ fn new_peer(callsign: &str, via: &'static str, linked: Option<bool>) -> Peer {
     Peer { callsign: callsign.to_string(), via, talking: false, last_heard: unix_now(), transmissions: 0, seconds: 0, fix: None, message: String::new(), ber_percent: None, dbm: None, linked, talking_since: None }
 }
 
-// A station keyed up, which adds it to the peer list if it's new
+/// A station keyed up, which adds it to the peer list if it's new
 pub fn peer_keyed_up(snapshot: &mut Snapshot, callsign: &str, via: &'static str) {
     let now = unix_now();
     if !snapshot.peers.iter().any(|peer| peer.callsign == callsign) {
@@ -206,7 +265,7 @@ fn record_traffic(snapshot: &mut Snapshot, transmission: &Transmission) {
     snapshot.history.drain(..excess);
 }
 
-// Keep the peers a link says it has in step with the peer list. These are only known by what the link reports, so it's their keying that's followed. Returns the transmissions that just finished, which are also kept for the traffic chart
+/// Keep the peers a link says it has in step with the peer list. These are only known by what the link reports, so it's their keying that's followed. Returns the transmissions that just finished, which are also kept for the traffic chart
 pub fn sync_link_peers(snapshot: &mut Snapshot, kind: &'static str, reported: &[PeerStatus]) -> Vec<Transmission> {
     let now = unix_now();
     let mut finished = Vec::new();
@@ -238,10 +297,12 @@ pub fn sync_link_peers(snapshot: &mut Snapshot, kind: &'static str, reported: &[
     finished
 }
 
+/// The peer with the given callsign, if it's been heard
 pub fn peer_mut<'a>(snapshot: &'a mut Snapshot, callsign: &str) -> Option<&'a mut Peer> {
     snapshot.peers.iter_mut().find(|peer| peer.callsign == callsign)
 }
 
+/// End the current transmission, crediting its peer and adding it to the heard list
 pub fn finish_transmission(snapshot: &mut Snapshot) -> Option<Transmission> {
     let mut finished = snapshot.current.take()?;
     finished.seconds = unix_now().saturating_sub(finished.started_at);
@@ -256,7 +317,7 @@ pub fn finish_transmission(snapshot: &mut Snapshot) -> Option<Transmission> {
     Some(finished)
 }
 
-// The current transmission is over. Anyone watching live is told, if it was from a station
+/// The current transmission is over. Anyone watching live is told, if it was from a station
 pub fn end_transmission(shared: &Shared) {
     let mut ended = None;
     update(shared, |snapshot| ended = finish_transmission(snapshot));
@@ -266,12 +327,13 @@ pub fn end_transmission(shared: &Shared) {
 }
 
 impl LinkStatus {
+    /// A disconnected link with no peers
     pub fn new(name: &'static str, kind: &'static str) -> Self {
         LinkStatus { name, kind, target: None, connected: false, peers: Vec::new(), spoken: String::new(), warnings: Vec::new() }
     }
 }
 
-// The named link's status, added the first time it's asked for
+/// The named link's status, added the first time it's asked for
 pub fn link_mut<'a>(snapshot: &'a mut Snapshot, name: &'static str, kind: &'static str) -> &'a mut LinkStatus {
     let index = snapshot.links.iter().position(|link| link.name == name).unwrap_or_else(|| {
         snapshot.links.push(LinkStatus::new(name, kind));
@@ -280,6 +342,7 @@ pub fn link_mut<'a>(snapshot: &'a mut Snapshot, name: &'static str, kind: &'stat
     &mut snapshot.links[index]
 }
 
+/// Record whether the named vocoder is connected
 pub fn set_vocoder(snapshot: &mut Snapshot, name: &'static str, connected: bool) {
     match snapshot.vocoders.iter_mut().find(|vocoder| vocoder.name == name) {
         Some(vocoder) => vocoder.connected = connected,
@@ -287,7 +350,7 @@ pub fn set_vocoder(snapshot: &mut Snapshot, name: &'static str, connected: bool)
     }
 }
 
-// Whether anyone is keyed up on RF or through a link
+/// Whether anyone is keyed up on RF or through a link
 pub fn channel_is_quiet(snapshot: &Snapshot) -> bool {
     snapshot.current.is_none() && snapshot.links.iter().all(|link| link.peers.iter().all(|peer| !peer.keyed))
 }

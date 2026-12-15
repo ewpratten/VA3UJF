@@ -7,11 +7,13 @@ use std::net::SocketAddr;
 
 const CALL_TOKEN_LIFETIME_SECONDS: u64 = 10;
 
+/// Issues and checks IAX2 call tokens, keyed by a random per-process secret
 pub struct Tokens {
     key: [u8; 32],
 }
 
 impl Tokens {
+    /// Create a token issuer with a fresh random key
     pub fn new() -> Self {
         let mut key = [0; 32];
         getrandom::fill(&mut key).expect("the system has no source of randomness");
@@ -25,11 +27,13 @@ impl Tokens {
         mac
     }
 
+    /// Issue a timestamped token bound to `address`
     pub fn issue(&self, address: SocketAddr) -> Vec<u8> {
         let time = state::unix_now();
         format!("{time}?{}", hex::encode(self.mac(address, time).finalize().into_bytes())).into_bytes()
     }
 
+    /// Whether `token` was issued to `address` within the last few seconds
     pub fn valid(&self, token: &[u8], address: SocketAddr) -> bool {
         let Some((time, tag)) = std::str::from_utf8(token).ok().and_then(|text| text.split_once('?')) else { return false };
         let (Ok(time), Ok(tag)) = (time.parse::<u64>(), hex::decode(tag)) else { return false };

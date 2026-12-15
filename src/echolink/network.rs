@@ -13,7 +13,7 @@ fn in_a_call(shared: &Shared) -> bool {
     state::read(shared).links.iter().any(|link| link.kind == super::LINK_KIND && link.peers.iter().any(|peer| peer.connected))
 }
 
-// Log in on a timer, as busy whenever someone is linked, and take the list of stations from the directory each time
+/// Log in on a timer, as busy whenever someone is linked, and take the list of stations from the directory each time
 pub async fn keep_logged_in(directory: Arc<Directory>, interval_seconds: u64, shared: Shared) {
     let period = Duration::from_secs(interval_seconds.max(1));
     let mut next_login = Instant::now();

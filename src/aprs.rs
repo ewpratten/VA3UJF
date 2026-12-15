@@ -16,14 +16,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 // Servers send a comment line about every 20 seconds, so this much silence means the connection is gone
 const SERVER_SILENCE_LIMIT: Duration = Duration::from_secs(60);
 
-// APRS wants degrees and decimal minutes, e.g. 4324.56N
+/// APRS wants degrees and decimal minutes, e.g. 4324.56N
 pub fn coordinate(value: f64, positive: char, negative: char, degree_digits: usize) -> String {
     let degrees = value.abs().trunc();
     let minutes = (value.abs() - degrees) * 60.0;
     format!("{:0width$}{:05.2}{}", degrees as u32, minutes, if value >= 0.0 { positive } else { negative }, width = degree_digits)
 }
 
-// The well-known APRS-IS passcode hash of a callsign, ignoring any SSID
+/// The well-known APRS-IS passcode hash of a callsign, ignoring any SSID
 pub fn passcode(callsign: &str) -> i32 {
     let mut hash: i32 = 0x73e2;
     for (index, byte) in callsign.split('-').next().unwrap_or_default().to_ascii_uppercase().bytes().enumerate() {
@@ -82,6 +82,7 @@ async fn session(station: &Station, aprs: &Aprs, shared: &Shared, reports: &mut 
     }
 }
 
+/// Keep an APRS-IS session up, beaconing the station and gating `reports`
 pub async fn run(station: Station, aprs: Aprs, shared: Shared, mut reports: mpsc::Receiver<String>) {
     loop {
         if let Err(error) = session(&station, &aprs, &shared, &mut reports).await {

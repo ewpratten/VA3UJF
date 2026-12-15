@@ -25,12 +25,13 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 // AMBEserver forgets idle clients (60s by default), so the rate is re-sent well before that
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(20);
 
-// What the vocoder hands back
+/// What the vocoder hands back
 pub enum Decoded {
     Speech(Vec<i16>),
     Frame([u8; 9]),
 }
 
+/// Client session with an AMBEserver set to the D-STAR codec
 pub struct Vocoder {
     socket: UdpSocket,
     last_write: Instant,
@@ -69,7 +70,7 @@ async fn expect_control(socket: &UdpSocket, packet_id: u8) -> anyhow::Result<Vec
 }
 
 impl Vocoder {
-    // Connect and reset the chip, then switch it to the D-STAR codec
+    /// Connect and reset the chip, then switch it to the D-STAR codec
     pub async fn connect(address: SocketAddr) -> anyhow::Result<Self> {
         let socket = UdpSocket::bind("0.0.0.0:0").await?;
         socket.connect(address).await?;
@@ -92,18 +93,18 @@ impl Vocoder {
         Ok(())
     }
 
-    // Ask for a frame of speech to be encoded. The AMBE frame comes back through `receive`
+    /// Ask for a frame of speech to be encoded. The AMBE frame comes back through `receive`
     pub async fn encode(&mut self, samples: &[i16]) -> std::io::Result<()> {
         let packet = [&SPEECH_HEADER[..], &samples.iter().flat_map(|sample| sample.to_be_bytes()).collect::<Vec<u8>>()].concat();
         self.write(&packet).await
     }
 
-    // Ask for a frame of AMBE to be decoded. The speech comes back through `receive`
+    /// Ask for a frame of AMBE to be decoded. The speech comes back through `receive`
     pub async fn decode(&mut self, frame: &[u8; 9]) -> std::io::Result<()> {
         self.write(&[&CHANNEL_HEADER[..], &frame[..]].concat()).await
     }
 
-    // Keeps the AMBEserver session, and the D-STAR rate it holds, alive while there's nothing to vocode
+    /// Keeps the AMBEserver session, and the D-STAR rate it holds, alive while there's nothing to vocode
     pub async fn keep_alive(&mut self) -> std::io::Result<()> {
         if self.last_write.elapsed() > KEEPALIVE_INTERVAL {
             self.write(&REQ_RATEP_DSTAR).await?;
@@ -111,7 +112,7 @@ impl Vocoder {
         Ok(())
     }
 
-    // Whatever the vocoder has finished, in the order it arrived
+    /// Whatever the vocoder has finished, in the order it arrived
     pub async fn receive(&self) -> std::io::Result<Vec<Decoded>> {
         let mut buffer = [0u8; 2048];
         let length = self.socket.recv(&mut buffer).await?;
@@ -127,11 +128,11 @@ impl Vocoder {
     }
 }
 
-// What the fake AMBEserver says every decoded sample is
+/// What the fake AMBEserver says every decoded sample is
 #[cfg(test)]
 pub const FAKE_SPEECH_LEVEL: i16 = 3000;
 
-// An AMBEserver that answers its setup requests, turns every frame of speech into one frame of AMBE, and every frame of AMBE into steady speech
+/// An AMBEserver that answers its setup requests, turns every frame of speech into one frame of AMBE, and every frame of AMBE into steady speech
 #[cfg(test)]
 pub async fn fake_server() -> SocketAddr {
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();

@@ -12,6 +12,7 @@ use tokio::net::lookup_host;
 const CACHE_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_NODE_DIGITS: usize = 8;
 
+/// Resolves AllStar node numbers to addresses, caching DNS answers
 pub struct Directory {
     resolver: TokioResolver,
     domain: String,
@@ -19,18 +20,21 @@ pub struct Directory {
     cache: Mutex<HashMap<String, (Instant, Vec<SocketAddr>)>>,
 }
 
+/// Whether `text` looks like an AllStar node number
 pub fn is_node_number(text: &str) -> bool {
     (1..=MAX_NODE_DIGITS).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 impl Directory {
-    // Configured nodes are "host:port" and take precedence over DNS
+    /// Create a directory resolving through `domain`, with `configured` "host:port" overrides
+    ///
+    /// Configured nodes are "host:port" and take precedence over DNS
     pub fn new(domain: &str, configured: &HashMap<String, String>) -> anyhow::Result<Self> {
         let resolver = TokioResolver::builder_tokio().context("couldn't read the system's DNS settings")?.build()?;
         Ok(Directory { resolver, domain: domain.trim_end_matches('.').to_string(), configured: configured.clone(), cache: Mutex::new(HashMap::new()) })
     }
 
-    // Every address a node can be reached at, best first
+    /// Every address a node can be reached at, best first
     pub async fn lookup(&self, node: &str) -> anyhow::Result<Vec<SocketAddr>> {
         if !is_node_number(node) {
             bail!("{node:?} isn't a node number");

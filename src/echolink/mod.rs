@@ -14,17 +14,20 @@ use anyhow::bail;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-// How the node is named in the status and the transmission log
+/// How the node is named in the status and the transmission log
 pub const LINK_NAME: &str = "echolink";
+/// Router port kind the EchoLink bridge attaches as
 pub const LINK_KIND: &str = "echolink";
 
 const MAX_TARGET_LENGTH: usize = 32;
 
+/// Request sent to the running node
 pub enum Command {
     Link { target: String },
     Unlink { target: Option<String> },
 }
 
+/// Cloneable handle for sending commands to the running node
 #[derive(Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
@@ -39,12 +42,15 @@ fn valid_target(text: &str) -> anyhow::Result<()> {
 }
 
 impl Handle {
+    /// Call the station named by a callsign or directory ID
     pub async fn link(&self, target: &str) -> anyhow::Result<()> {
         valid_target(target)?;
         self.send(Command::Link { target: target.to_string() }).await
     }
 
-    // Unlink takes "all" to drop everything
+    /// Drop the call to `target`, or every call when it is "all"
+    ///
+    /// Unlink takes "all" to drop everything
     pub async fn unlink(&self, target: &str) -> anyhow::Result<()> {
         if target == "all" {
             return self.send(Command::Unlink { target: None }).await;
@@ -58,7 +64,7 @@ impl Handle {
     }
 }
 
-// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its directory login
+/// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its directory login
 pub fn start(echolink: Echolink, station: Station, shared: Shared, router: &mut Router, speaker: Option<Speaker>) -> Handle {
     let (bridge_to_node, from_bridge) = mpsc::channel(256);
     let (node_to_bridge, from_node) = mpsc::channel(256);

@@ -18,6 +18,7 @@ fn parse_target(target: &str) -> Option<Command> {
     Some(Command::Link { name: name.to_string(), module: module.chars().next()? })
 }
 
+/// Unlink from the reflector while another link has connected peers, and relink once they leave
 pub async fn run(shared: Shared, commands: mpsc::Sender<Command>) {
     let mut snapshots = shared.subscribe();
     let mut parked: Option<String> = None;

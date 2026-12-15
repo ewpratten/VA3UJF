@@ -20,6 +20,7 @@ const FRAMES_PER_REPORT: u32 = 5;
 // Silence has no level to speak of, so it's given a floor
 const FLOOR_DBFS: f32 = -90.0;
 
+/// What the router hands the level meter
 pub enum Input {
     // A new transmission, so whatever was being waited on is forgotten
     Start,
@@ -119,7 +120,7 @@ async fn run(ambeserver: String, shared: Shared, mut inputs: mpsc::Receiver<Inpu
     }
 }
 
-// Start measuring, and return where the voice to measure goes
+/// Start measuring, and return where the voice to measure goes
 pub fn start(ambeserver: String, shared: Shared) -> mpsc::Sender<Input> {
     let (inputs, from_router) = mpsc::channel(64);
     tokio::spawn(run(ambeserver, shared, from_router));

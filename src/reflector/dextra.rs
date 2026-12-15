@@ -6,6 +6,7 @@ use crate::dstar::pad;
 use std::time::Duration;
 use zerocopy::{FromBytes, IntoBytes};
 
+/// The DExtra reflector protocol
 pub struct Dextra;
 
 impl ReflectorProtocol for Dextra {

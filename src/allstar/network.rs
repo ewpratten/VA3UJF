@@ -30,7 +30,7 @@ async fn register_once(client: &reqwest::Client, node: u32, iax_port: u16, regis
     Ok(response.json().await?)
 }
 
-// Register on a timer, so the network keeps pointing other nodes at this one
+/// Register on a timer, so the network keeps pointing other nodes at this one
 pub async fn register(node: u32, iax_port: u16, registration: Registration, shared: Shared) {
     let client = match client() {
         Ok(client) => client,
@@ -111,7 +111,7 @@ impl Poster {
     }
 }
 
-// Post the node's links and counters on a timer, and a short update whenever the receiver keys or unkeys
+/// Post the node's links and counters on a timer, and a short update whenever the receiver keys or unkeys
 pub async fn statpost(node: u32, statpost: Statpost, shared: Shared) {
     let client = match client() {
         Ok(client) => client,

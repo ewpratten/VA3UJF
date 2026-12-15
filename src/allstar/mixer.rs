@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 const PREFILL_FRAMES: usize = 2;
 const MAX_BUFFERED_FRAMES: usize = 10;
 
-// Audio from one source waits here until the mixer wants it, so network jitter doesn't turn into gaps
+/// Audio from one source waits here until the mixer wants it, so network jitter doesn't turn into gaps
 #[derive(Default)]
 pub struct Buffer {
     frames: VecDeque<Vec<i16>>,
@@ -14,6 +14,7 @@ pub struct Buffer {
 }
 
 impl Buffer {
+    /// Queue a frame, dropping the oldest once too many are buffered
     pub fn push(&mut self, frame: Vec<i16>) {
         self.frames.push_back(frame);
         if self.frames.len() > MAX_BUFFERED_FRAMES {
@@ -21,7 +22,9 @@ impl Buffer {
         }
     }
 
-    // Playback starts once a little audio has built up, builds up again after running dry, and plays out what's left once the source is done
+    /// Next frame to play, if playback has started
+    ///
+    /// Playback starts once a little audio has built up, builds up again after running dry, and plays out what's left once the source is done
     pub fn next(&mut self, keyed: bool) -> Option<Vec<i16>> {
         if !self.playing && (self.frames.len() >= PREFILL_FRAMES || (!keyed && !self.frames.is_empty())) {
             self.playing = true;
@@ -36,12 +39,13 @@ impl Buffer {
         frame
     }
 
+    /// Whether the source is keyed or still has audio to play out
     pub fn active(&self, keyed: bool) -> bool {
         keyed || self.playing || !self.frames.is_empty()
     }
 }
 
-// Add audio together, clipping rather than wrapping
+/// Add audio together, clipping rather than wrapping
 pub fn mix(frames: &[&Vec<i16>]) -> Vec<i16> {
     (0..SAMPLES_PER_FRAME).map(|index| frames.iter().map(|frame| frame.get(index).copied().unwrap_or(0) as i32).sum::<i32>().clamp(i16::MIN as i32, i16::MAX as i32) as i16).collect()
 }

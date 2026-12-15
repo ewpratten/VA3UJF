@@ -11,23 +11,27 @@ use crate::state::Shared;
 use anyhow::bail;
 use tokio::sync::mpsc;
 
-// How the node is named in the status and the transmission log
+/// How the node is named in the status and the transmission log
 pub const LINK_NAME: &str = "m17";
+/// Router port kind the M17 bridge attaches as
 pub const LINK_KIND: &str = "m17";
 
 const MAX_NAME_LENGTH: usize = 32;
 
+/// Request sent to the running node
 pub enum Command {
     Link { name: String, module: char },
     Unlink,
 }
 
+/// Cloneable handle for sending commands to the running node
 #[derive(Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
 }
 
 impl Handle {
+    /// Link to module `module` of the reflector `name`
     pub async fn link(&self, name: &str, module: char) -> anyhow::Result<()> {
         if name.is_empty() || name.len() > MAX_NAME_LENGTH || !name.chars().all(|character| character.is_ascii_alphanumeric() || "-_".contains(character)) {
             bail!("{name:?} isn't a reflector name");
@@ -35,6 +39,7 @@ impl Handle {
         self.send(Command::Link { name: name.to_string(), module }).await
     }
 
+    /// Drop the current reflector link
     pub async fn unlink(&self) -> anyhow::Result<()> {
         self.send(Command::Unlink).await
     }
@@ -44,7 +49,7 @@ impl Handle {
     }
 }
 
-// Attach the node to the router, vocoding between its audio and D-STAR, and start it
+/// Attach the node to the router, vocoding between its audio and D-STAR, and start it
 pub fn start(m17: M17, station: Station, shared: Shared, router: &mut Router, speaker: Option<Speaker>) -> Handle {
     let (bridge_to_node, from_bridge) = mpsc::channel(256);
     let (node_to_bridge, from_node) = mpsc::channel(256);

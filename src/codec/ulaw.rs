@@ -2,10 +2,12 @@
 
 use audio_codec_algorithms::{decode_ulaw, encode_ulaw};
 
+/// Decode µ-law bytes into 16-bit samples
 pub fn decode(payload: &[u8]) -> impl Iterator<Item = i16> + '_ {
     payload.iter().copied().map(decode_ulaw)
 }
 
+/// Encode 16-bit samples as µ-law bytes
 pub fn encode(samples: &[i16]) -> Vec<u8> {
     samples.iter().copied().map(encode_ulaw).collect()
 }

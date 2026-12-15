@@ -341,7 +341,7 @@ fn report_signal(shared: &Shared, calibration: &Calibration, raw: Option<u16>) {
     }
 }
 
-// Run the modem forever, reopening it whenever it drops out
+/// Run the modem forever, reopening it whenever it drops out
 pub async fn run(modem: Modem, station: Station, shared: Shared, from_modem: mpsc::Sender<Frame>, mut to_modem: mpsc::Receiver<Frame>) {
     let calibration = modem.rssi_file.as_deref().map(Calibration::load).transpose().unwrap_or_else(|error| {
         log::warn!("Signal levels won't be in dBm: {error:#}");

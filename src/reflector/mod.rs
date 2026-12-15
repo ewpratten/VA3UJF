@@ -22,8 +22,9 @@ use tokio::net::{lookup_host, UdpSocket};
 use tokio::sync::mpsc;
 use tokio::time::{interval, timeout, Instant};
 
-// How the link is named in the status and the transmission log
+/// How the link is named in the status and the transmission log
 pub const LINK_NAME: &str = "reflector";
+/// Router port kind the reflector link attaches as
 pub const LINK_KIND: &str = "reflector";
 const CONNECT_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const REFUSED_RETRY_LIMIT: Duration = Duration::from_secs(300);
@@ -35,6 +36,7 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOST_FRAMES: u8 = 10;
 const SEQUENCE_MASK: u8 = 0x1F;
 const REMEMBERED_FINISHED_STREAMS: usize = 4;
+/// Request sent to the reflector link manager
 pub enum Command {
     Link { name: String, module: char },
     Unlink,
@@ -261,7 +263,7 @@ fn publish(shared: &Shared, active: Option<&Active>) {
     });
 }
 
-// Run the reflector link manager, taking link and unlink commands, and bridging frames in both directions
+/// Run the reflector link manager, taking link and unlink commands, and bridging frames in both directions
 pub async fn run(config: Config, directory: Directory, mut commands: mpsc::Receiver<Command>, port: Port, shared: Shared, speaker: Option<Speaker>) {
     let Port { to_router: from_reflector, from_router: mut to_reflector } = port;
     let mut active: Option<Active> = None;

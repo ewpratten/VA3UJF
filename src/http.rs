@@ -214,6 +214,7 @@ fn routes(app: App) -> Router {
     Router::new().route("/", get(index)).route("/api/status", get(status)).route("/live", get(live)).route("/metrics", get(metrics)).route("/link", post(link)).route("/unlink", post(unlink)).route("/allstar/link", post(allstar_link)).route("/allstar/unlink", post(allstar_unlink)).route("/echolink/link", post(echolink_link)).route("/echolink/unlink", post(echolink_unlink)).route("/m17/link", post(m17_link)).route("/m17/unlink", post(m17_unlink)).with_state(app)
 }
 
+/// Serve the web UI and its API until the listener fails
 pub async fn serve(config: Config, directory: Directory, shared: Shared, commands: mpsc::Sender<Command>, allstar: Option<allstar::Handle>, echolink: Option<echolink::Handle>, m17: Option<m17::Handle>, metrics: Arc<Metrics>) -> anyhow::Result<()> {
     let address = config.http_listen.clone().unwrap_or_else(|| "0.0.0.0:8080".to_string());
     let app = routes(App { config, directory, shared, commands, allstar, echolink, m17, metrics });

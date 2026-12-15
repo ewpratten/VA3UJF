@@ -14,13 +14,18 @@ const DIRECTORY_PORT: u16 = 5200;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(30);
 const MIN_REFRESH_GAP: Duration = Duration::from_secs(30);
+/// UDP port EchoLink stations receive audio on, with control on the next port up
 pub const STANDARD_AUDIO_PORT: u16 = 5198;
 const MAX_DESCRIPTION_LENGTH: usize = 27;
 
+/// A station listed in the directory
 #[derive(Clone, Debug, PartialEq)]
 pub struct Station {
+    /// Uppercased callsign
     pub callsign: String,
+    /// Numeric node ID the directory assigned
     pub id: u32,
+    /// Public address the station logged in from
     pub address: Ipv4Addr,
 }
 
@@ -31,6 +36,7 @@ struct Cache {
     by_id: HashMap<u32, String>,
 }
 
+/// Client for the EchoLink directory servers, with a cached station list
 pub struct Directory {
     callsign: String,
     description: String,
@@ -40,6 +46,7 @@ pub struct Directory {
     cache: Mutex<Cache>,
 }
 
+/// Whether `text` looks like a numeric station ID
 pub fn is_station_id(text: &str) -> bool {
     !text.is_empty() && text.len() <= 9 && text.bytes().all(|byte| byte.is_ascii_digit())
 }
@@ -86,11 +93,13 @@ fn reply_complete(reply: &[u8]) -> bool {
 }
 
 impl Directory {
+    /// Create a directory client from the node's configuration
     pub fn new(echolink: &Echolink) -> Self {
         let configured = echolink.stations.iter().map(|(callsign, address)| (callsign.to_uppercase(), address.clone())).collect();
         Directory { callsign: echolink.callsign.clone(), description: echolink.description.clone(), servers: echolink.servers.clone(), password: echolink.password.clone(), configured, cache: Mutex::new(Cache::default()) }
     }
 
+    /// Whether a password is configured, so the node can log in
     pub fn can_log_in(&self) -> bool {
         self.password.is_some()
     }
@@ -131,7 +140,7 @@ impl Directory {
         Ok(reply)
     }
 
-    // Tell the directory the node is here, and whether it's free for a call
+    /// Tell the directory the node is here, and whether it's free for a call
     pub async fn log_in(&self, busy: bool) -> anyhow::Result<()> {
         let Some(password) = &self.password else { bail!("no password is configured") };
         let time = chrono::Local::now().format("%H:%M").to_string();
@@ -142,7 +151,7 @@ impl Directory {
         Ok(())
     }
 
-    // Replace what's known of the stations with the directory's list of who is online
+    /// Replace what's known of the stations with the directory's list of who is online
     pub async fn refresh(&self) -> anyhow::Result<usize> {
         let stations = parse_stations(&self.exchange(b"s").await?)?;
         let count = stations.len();
@@ -177,7 +186,7 @@ impl Directory {
         lookup_host(with_port).await.ok()?.find(SocketAddr::is_ipv4)
     }
 
-    // Where a station's audio goes, from a callsign or the numeric ID the directory gave it, along with the callsign
+    /// Where a station's audio goes, from a callsign or the numeric ID the directory gave it, along with the callsign
     pub async fn find(&self, target: &str) -> anyhow::Result<(String, SocketAddr)> {
         if let Some(address) = self.configured_address(target).await {
             return Ok((target.to_uppercase(), address));
@@ -186,7 +195,9 @@ impl Directory {
         Ok((station.callsign, SocketAddr::new(IpAddr::V4(station.address), STANDARD_AUDIO_PORT)))
     }
 
-    // Stations only get through when they're where the directory says they are. That gives where to send their audio
+    /// Audio address for `callsign` if it is calling from where it is configured or listed
+    ///
+    /// Stations only get through when they're where the directory says they are. That gives where to send their audio
     pub async fn verify(&self, callsign: &str, address: IpAddr) -> Result<SocketAddr, String> {
         if let Some(configured) = self.configured_address(callsign).await {
             return if configured.ip() == address { Ok(configured) } else { Err(format!("{address} isn't where {callsign} is configured")) };

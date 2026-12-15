@@ -6,6 +6,7 @@ use crate::dstar::pad;
 use std::time::Duration;
 use zerocopy::{FromBytes, IntoBytes};
 
+/// The DCS reflector protocol
 pub struct Dcs;
 
 impl ReflectorProtocol for Dcs {

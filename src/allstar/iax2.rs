@@ -6,53 +6,94 @@ use tokio::time::Instant;
 use zerocopy::byteorder::{BigEndian, U16, U32};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
+/// Codec bit for G.711 µ-law audio
 pub const FORMAT_ULAW: u64 = 1 << 2;
+/// IAX protocol version sent in `NEW` calls
 pub const PROTOCOL_VERSION: u16 = 2;
 
+/// Frame type values for the full frame header
 pub mod frame_type {
+    /// Voice frame, with the codec as the subclass
     pub const VOICE: u8 = 0x02;
+    /// Control frame such as hangup, answer or radio key
     pub const CONTROL: u8 = 0x04;
+    /// IAX signalling frame, with the command as the subclass
     pub const IAX: u8 = 0x06;
+    /// Text message frame
     pub const TEXT: u8 = 0x07;
+    /// Comfort noise frame, marking the end of a voice burst
     pub const CNG: u8 = 0x0A;
 }
 
+/// IAX command subclasses
 pub mod command {
+    /// Start a new call
     pub const NEW: u8 = 1;
+    /// Keepalive request answered with a `PONG`
     pub const PING: u8 = 2;
+    /// Reply to a `PING`, used to measure round-trip time
     pub const PONG: u8 = 3;
+    /// Acknowledge a reliable frame
     pub const ACK: u8 = 4;
+    /// End the call
     pub const HANGUP: u8 = 5;
+    /// Refuse a call
     pub const REJECT: u8 = 6;
+    /// Accept a call and choose its format
     pub const ACCEPT: u8 = 7;
+    /// Ask the caller to authenticate
     pub const AUTHREQ: u8 = 8;
+    /// Report that a frame referenced an unknown call
     pub const INVAL: u8 = 10;
+    /// Lag measurement request
     pub const LAGRQ: u8 = 11;
+    /// Reply to a lag measurement request
     pub const LAGRP: u8 = 12;
+    /// Ask for retransmission of everything after a missing frame
     pub const VNAK: u8 = 18;
+    /// Transfer count, treated as an acknowledgement-like frame
     pub const TXCNT: u8 = 23;
+    /// Transfer accept, treated as an acknowledgement-like frame
     pub const TXACC: u8 = 24;
+    /// Probe a peer without starting a call
     pub const POKE: u8 = 30;
+    /// Ask the caller to repeat its `NEW` with the issued call token
     pub const CALLTOKEN: u8 = 40;
 }
 
+/// Control frame subclasses
 pub mod control {
+    /// The far end hung up
     pub const HANGUP: u8 = 1;
+    /// The call was answered
     pub const ANSWER: u8 = 4;
+    /// The remote radio started transmitting
     pub const RADIO_KEY: u8 = 12;
+    /// The remote radio stopped transmitting
     pub const RADIO_UNKEY: u8 = 13;
 }
 
+/// Information element identifiers
 pub mod ie {
+    /// Number being called
     pub const CALLED_NUMBER: u8 = 1;
+    /// Number of the caller
     pub const CALLING_NUMBER: u8 = 2;
+    /// Username used for authentication
     pub const USERNAME: u8 = 6;
+    /// 32-bit bitmask of supported codecs
     pub const CAPABILITY: u8 = 8;
+    /// 32-bit preferred or chosen codec
     pub const FORMAT: u8 = 9;
+    /// Protocol version
     pub const VERSION: u8 = 11;
+    /// Human readable hangup or reject reason
     pub const CAUSE: u8 = 22;
+    /// Call token proving the caller's address
     pub const CALLTOKEN: u8 = 54;
+    /// Versioned 64-bit bitmask of supported codecs
     pub const CAPABILITY2: u8 = 55;
+    /// Versioned 64-bit preferred or chosen codec
     pub const FORMAT2: u8 = 56;
 }
 
@@ -70,19 +111,30 @@ const LAGRQ_INTERVAL: Duration = Duration::from_secs(10);
 // Voice timestamps stay on their predicted cadence unless the clock drifts this far from it
 const TIMESTAMP_SKEW_MS: i64 = 160;
 
+/// Decoded IAX2 full frame
 #[derive(Clone, Debug, PartialEq)]
 pub struct FullFrame {
+    /// Call number chosen by the sender
     pub source_call: u16,
+    /// Call number chosen by the receiver, or 0 before it is known
     pub dest_call: u16,
+    /// Whether this is a retransmission of an earlier frame
     pub retransmission: bool,
+    /// Milliseconds since the start of the call
     pub timestamp: u32,
+    /// Outbound sequence number of this frame
     pub oseq: u8,
+    /// Next sequence number the sender expects to receive
     pub iseq: u8,
+    /// One of the [`frame_type`] values
     pub frame_type: u8,
+    /// Command, control or codec, already uncompressed
     pub subclass: u64,
+    /// Bytes following the header
     pub payload: Vec<u8>,
 }
 
+/// A parsed IAX2 datagram, either a full frame or a mini voice frame
 #[derive(Clone, Debug, PartialEq)]
 pub enum Datagram {
     Full(FullFrame),
@@ -126,6 +178,7 @@ struct MiniHeader {
 }
 
 impl FullFrame {
+    /// Encode the frame for the wire, compressing the subclass
     pub fn to_bytes(&self) -> Vec<u8> {
         let header = FullHeader {
             source_call: (self.source_call | FULL_FLAG).into(),
@@ -140,7 +193,9 @@ impl FullFrame {
     }
 }
 
-// Full frames carry the full header, mini frames are voice with the low half of the timestamp. Meta frames (trunks, video) aren't used by node links
+/// Parse a datagram, returning `None` if it is truncated or unsupported
+///
+/// Full frames carry the full header, mini frames are voice with the low half of the timestamp. Meta frames (trunks, video) aren't used by node links
 pub fn parse(data: &[u8]) -> Option<Datagram> {
     let first = U16::<BigEndian>::read_from_prefix(data).ok()?.0.get();
     if first & FULL_FLAG != 0 {
@@ -165,11 +220,12 @@ pub fn parse(data: &[u8]) -> Option<Datagram> {
     Some(Datagram::Mini { source_call: first, timestamp: header.timestamp.get(), payload: payload.to_vec() })
 }
 
-// Information elements: a type byte, a length byte, then the value
+/// Information elements: a type byte, a length byte, then the value
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ies(Vec<(u8, Vec<u8>)>);
 
 impl Ies {
+    /// Decode a sequence of elements, returning `None` if one is truncated
     pub fn parse(mut data: &[u8]) -> Option<Self> {
         let mut elements = Vec::new();
         while !data.is_empty() {
@@ -181,47 +237,60 @@ impl Ies {
         Some(Ies(elements))
     }
 
+    /// Encode the elements in order
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.iter().flat_map(|(id, value)| [&[*id, value.len() as u8][..], value].concat()).collect()
     }
 
+    /// Append an element with raw bytes
     pub fn add(mut self, id: u8, value: &[u8]) -> Self {
         self.0.push((id, value.to_vec()));
         self
     }
 
+    /// Append an element holding a big-endian `u16`
     pub fn add_u16(self, id: u8, value: u16) -> Self {
         self.add(id, &value.to_be_bytes())
     }
 
+    /// Append an element holding a big-endian `u32`
     pub fn add_u32(self, id: u8, value: u32) -> Self {
         self.add(id, &value.to_be_bytes())
     }
 
-    // The 64-bit codec elements lead with a version byte
+    /// Append a versioned 64-bit codec element
+    ///
+    /// The 64-bit codec elements lead with a version byte
     pub fn add_versioned_u64(self, id: u8, value: u64) -> Self {
         self.add(id, &[&[0u8][..], &value.to_be_bytes()].concat())
     }
 
+    /// Append an element holding a string
     pub fn add_text(self, id: u8, value: &str) -> Self {
         self.add(id, value.as_bytes())
     }
 
-    // When an element repeats, the last one wins
+    /// Value of the last element with this ID
+    ///
+    /// When an element repeats, the last one wins
     pub fn get(&self, id: u8) -> Option<&[u8]> {
         self.0.iter().rev().find(|(candidate, _)| *candidate == id).map(|(_, value)| value.as_slice())
     }
 
+    /// Value of the last element with this ID, decoded lossily as text
     pub fn get_text(&self, id: u8) -> Option<String> {
         self.get(id).map(|value| String::from_utf8_lossy(value).into_owned())
     }
 
+    /// Replace every element with this ID by a single new value
     pub fn set(&mut self, id: u8, value: &[u8]) {
         self.0.retain(|(candidate, _)| *candidate != id);
         self.0.push((id, value.to_vec()));
     }
 
-    // Formats come as 64 bits when the peer supports it, and 32 otherwise
+    /// Codec value from the 64-bit `wide` element, falling back to the 32-bit `narrow` one
+    ///
+    /// Formats come as 64 bits when the peer supports it, and 32 otherwise
     pub fn get_codec(&self, wide: u8, narrow: u8) -> Option<u64> {
         match (self.get(wide), self.get(narrow)) {
             (Some(value), _) if value.len() == 9 => Some(u64::from_be_bytes(value[1..9].try_into().ok()?)),
@@ -231,6 +300,7 @@ impl Ies {
     }
 }
 
+/// Something from the peer the call owner needs to act on
 #[derive(Debug, PartialEq)]
 pub enum Event {
     Iax { command: u8, ies: Ies },
@@ -252,11 +322,17 @@ struct Pending {
     final_frame: bool,
 }
 
+/// State of one IAX2 call, handling sequencing, acknowledgements and retransmission
 pub struct Session {
+    /// Our call number for this call
     pub local_call: u16,
+    /// The peer's call number, or 0 until it is learned
     pub peer_call: u16,
+    /// Address of the peer
     pub addr: SocketAddr,
+    /// Whether the call has been accepted and media flows
     pub started: bool,
+    /// Whether the call has ended and the session can be dropped
     pub destroyed: bool,
     outbox: Vec<Vec<u8>>,
     began: Instant,
@@ -279,6 +355,7 @@ pub struct Session {
 }
 
 impl Session {
+    /// Create an idle session with the clock starting at `now`
     pub fn new(local_call: u16, peer_call: u16, addr: SocketAddr, now: Instant) -> Self {
         Session {
             local_call,
@@ -307,17 +384,20 @@ impl Session {
         }
     }
 
-    // Datagrams waiting to go to the peer
+    /// Datagrams waiting to go to the peer
     pub fn take_outbox(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.outbox)
     }
 
-    // Media is only delivered once the call is accepted, and the negotiated format decodes mini frames
+    /// Mark the call accepted, using `format` to decode mini frames
+    ///
+    /// Media is only delivered once the call is accepted, and the negotiated format decodes mini frames
     pub fn start(&mut self, format: u64) {
         self.started = true;
         self.voice_format = format;
     }
 
+    /// End the session immediately without notifying the peer
     pub fn destroy(&mut self) {
         self.destroyed = true;
         self.pending.clear();
@@ -405,36 +485,42 @@ impl Session {
         self.emit(now, frame_type, subclass, payload, timestamp, None, true, final_frame);
     }
 
+    /// Send an IAX command reliably
     pub fn send_iax(&mut self, now: Instant, command: u8, ies: Ies) {
         self.send_reliable(now, frame_type::IAX, command as u64, ies.to_bytes(), false);
     }
 
-    // Hang up, and let the session go once the peer acknowledges
+    /// Hang up, and let the session go once the peer acknowledges
     pub fn hangup(&mut self, now: Instant, cause: &str) {
         let ies = Ies::default().add_text(ie::CAUSE, cause);
         self.send_reliable(now, frame_type::IAX, command::HANGUP as u64, ies.to_bytes(), true);
     }
 
+    /// Send a control frame reliably
     pub fn send_control(&mut self, now: Instant, subclass: u8) {
         self.send_reliable(now, frame_type::CONTROL, subclass as u64, Vec::new(), false);
     }
 
-    // Text frames end in a NUL
+    /// Send a text message reliably
+    ///
+    /// Text frames end in a NUL
     pub fn send_text(&mut self, now: Instant, text: &str) {
         self.send_reliable(now, frame_type::TEXT, 0, [text.as_bytes(), &[0]].concat(), false);
     }
 
+    /// Send a comfort noise frame, ending the current voice burst
     pub fn send_cng(&mut self, now: Instant) {
         self.send_reliable(now, frame_type::CNG, 0, Vec::new(), false);
     }
 
-    // Start an outgoing call. The call token is requested with an empty element and supplied if the peer asks for it
+    /// Start an outgoing call. The call token is requested with an empty element and supplied if the peer asks for it
     pub fn start_call(&mut self, now: Instant, elements: Ies) {
         let elements = elements.add(ie::CALLTOKEN, &[]);
         self.send_iax(now, command::NEW, elements.clone());
         self.new_elements = Some(elements);
     }
 
+    /// Send voice, as a mini frame when the format and upper timestamp are unchanged
     pub fn send_voice(&mut self, now: Instant, format: u64, payload: &[u8]) {
         if self.destroyed {
             return;
@@ -484,6 +570,7 @@ impl Session {
         }
     }
 
+    /// Handle an incoming mini frame, returning voice once the call has started
     pub fn handle_mini(&mut self, now: Instant, low_timestamp: u16, payload: Vec<u8>) -> Vec<Event> {
         if self.destroyed {
             return Vec::new();
@@ -497,6 +584,7 @@ impl Session {
         if self.started { vec![Event::Voice { format: self.voice_format, payload }] } else { Vec::new() }
     }
 
+    /// Handle an incoming full frame, acknowledging it and returning any resulting events
     pub fn handle_full(&mut self, now: Instant, frame: FullFrame) -> Vec<Event> {
         if self.destroyed {
             return Vec::new();
@@ -616,7 +704,7 @@ impl Session {
         self.new_elements = Some(elements);
     }
 
-    // Retransmit what went unacknowledged, and keep the call alive while idle
+    /// Retransmit what went unacknowledged, and keep the call alive while idle
     pub fn poll(&mut self, now: Instant) -> Vec<Event> {
         if self.destroyed {
             return Vec::new();

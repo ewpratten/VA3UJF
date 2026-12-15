@@ -849,6 +849,7 @@ impl Node {
     }
 }
 
+/// Run the node: accept and place IAX2 calls, mix link audio with the bridge, and handle commands
 pub async fn run(allstar: Allstar, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
     let socket = Arc::new(UdpSocket::bind(("0.0.0.0", allstar.iax_port)).await.with_context(|| format!("couldn't bind IAX2 port {}", allstar.iax_port))?);
     let directory = Arc::new(Directory::new(&allstar.dns_domain, &allstar.nodes)?);

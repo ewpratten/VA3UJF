@@ -29,6 +29,7 @@ const QUIET_SETTLE: Duration = Duration::from_millis(500);
 // Sinc kernel half-width, in zero crossings
 const RESAMPLE_HALF_WIDTH: f64 = 12.0;
 
+/// Something to be spoken on the local radio
 #[derive(Debug, PartialEq)]
 pub enum Announcement {
     Text(String),
@@ -37,9 +38,10 @@ pub enum Announcement {
     Status,
 }
 
+/// Where announcements are queued
 pub type Speaker = mpsc::Sender<Announcement>;
 
-// Queue words to be spoken, if speech is set up. A backlog means the channel is busy, so the newest words are dropped
+/// Queue words to be spoken, if speech is set up. A backlog means the channel is busy, so the newest words are dropped
 pub fn say(speaker: &Option<Speaker>, text: String) {
     if let Some(speaker) = speaker
         && speaker.try_send(Announcement::Text(text)).is_err()
@@ -48,7 +50,7 @@ pub fn say(speaker: &Option<Speaker>, text: String) {
     }
 }
 
-// Identifiers are read one character at a time, so "DCS405" is said as letters and digits rather than a word
+/// Identifiers are read one character at a time, so "DCS405" is said as letters and digits rather than a word
 pub fn spelled(identifier: &str) -> String {
     identifier.chars().filter(|character| !character.is_whitespace()).map(String::from).collect::<Vec<_>>().join(" ")
 }
@@ -63,7 +65,7 @@ fn module_name(module: &str) -> String {
     }
 }
 
-// The letter a module was named by, which operators say as a lone letter or from the phonetic alphabet
+/// The letter a module was named by, which operators say as a lone letter or from the phonetic alphabet
 pub fn module_letter(text: &str) -> Option<char> {
     let text = text.trim();
     if let Some(letter) = text.chars().next().filter(|letter| text.len() == 1 && letter.is_ascii_alphabetic()) {
@@ -72,7 +74,7 @@ pub fn module_letter(text: &str) -> Option<char> {
     PHONETIC_ALPHABET.iter().position(|name| name.eq_ignore_ascii_case(text)).map(|index| (b'A' + index as u8) as char)
 }
 
-// "DCS405 A" as it's said: the reflector and then its module
+/// "DCS405 A" as it's said: the reflector and then its module
 pub fn spoken_reflector(target: &str) -> String {
     match target.rsplit_once(' ') {
         Some((name, module)) => format!("{}, module {}", spelled(name), module_name(module)),
@@ -80,6 +82,7 @@ pub fn spoken_reflector(target: &str) -> String {
     }
 }
 
+/// Spoken list of node identifiers, joined with commas and a final `and`
 pub fn spoken_list(nodes: &[String]) -> String {
     let spoken: Vec<String> = nodes.iter().map(|node| spelled(node)).collect();
     match spoken.split_last() {
@@ -89,7 +92,7 @@ pub fn spoken_list(nodes: &[String]) -> String {
     }
 }
 
-// What the repeater would say if asked how it's doing
+/// What the repeater would say if asked how it's doing
 pub fn status_text(station: &Station, snapshot: &Snapshot) -> String {
     let mut sentences = vec![format!("{} Homebrew Repeater.", spelled(&station.callsign))];
     for link in &snapshot.links {
@@ -99,7 +102,7 @@ pub fn status_text(station: &Station, snapshot: &Snapshot) -> String {
     sentences.join(" ")
 }
 
-// Windowed-sinc resampling, low-passed at the lower of the two rates' Nyquist so nothing aliases
+/// Windowed-sinc resampling, low-passed at the lower of the two rates' Nyquist so nothing aliases
 pub fn resample(samples: &[i16], from_rate: u32, to_rate: u32) -> Vec<i16> {
     if from_rate == to_rate {
         return samples.to_vec();
@@ -145,13 +148,16 @@ fn find_voice_files(directory: &Path) -> anyhow::Result<VoiceFiles> {
     Ok(VoiceFiles { model: model.to_string_lossy().into_owned(), tokens: tokens.to_string_lossy().into_owned(), espeak_data: espeak_data.to_string_lossy().into_owned() })
 }
 
+/// Text-to-speech engine
 pub struct Synthesizer {
     voice: Arc<OfflineTts>,
     speed: f32,
 }
 
 impl Synthesizer {
-    // Loading a voice is slow and blocking, so it's done off the async threads
+    /// Load the Piper voice in the configured directory
+    ///
+    /// Loading a voice is slow and blocking, so it's done off the async threads
     pub async fn load(config: &Speech) -> anyhow::Result<Self> {
         let (directory, threads) = (config.voice_directory.clone(), config.threads);
         let voice = tokio::task::spawn_blocking(move || -> anyhow::Result<OfflineTts> {
@@ -166,7 +172,7 @@ impl Synthesizer {
         Ok(Synthesizer { voice: Arc::new(voice), speed: config.speed })
     }
 
-    // Speech at 8 kHz, ready for the vocoder. Synthesis is heavy work, so it runs on a blocking thread
+    /// Speech at 8 kHz, ready for the vocoder. Synthesis is heavy work, so it runs on a blocking thread
     pub async fn synthesize(&self, text: &str) -> anyhow::Result<Vec<i16>> {
         let (voice, speed, text) = (self.voice.clone(), self.speed, text.to_string());
         tokio::task::spawn_blocking(move || {
@@ -199,7 +205,7 @@ async fn wait_for_quiet(shared: &Shared) -> bool {
     timeout(QUIET_PATIENCE, settled).await.is_ok()
 }
 
-// Attach the announcer to the router as a link that's only heard on the local radio, and start it. Returns where to send announcements
+/// Attach the announcer to the router as a link that's only heard on the local radio, and start it. Returns where to send announcements
 pub fn start(config: Speech, ambeserver: String, tx_gain_db: f32, station: Station, shared: Shared, router: &mut Router) -> Speaker {
     let (speaker, requests) = mpsc::channel(8);
     let (to_announcer, from_audio) = mpsc::channel(256);
@@ -216,7 +222,7 @@ pub fn start(config: Speech, ambeserver: String, tx_gain_db: f32, station: Stati
     speaker
 }
 
-// Speak each announcement in turn, handing the audio on at the pace it's heard
+/// Speak each announcement in turn, handing the audio on at the pace it's heard
 pub async fn run(config: Speech, station: Station, shared: Shared, mut announcements: mpsc::Receiver<Announcement>, to_announcer: mpsc::Sender<Audio>) {
     let synthesizer = match Synthesizer::load(&config).await {
         Ok(synthesizer) => synthesizer,

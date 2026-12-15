@@ -27,17 +27,19 @@ const MAX_FRAMES: usize = 1500;
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_WAITING_UTTERANCES: usize = 4;
 
-// What the router hands on from a transmission made to the node
+/// What the router hands on from a transmission made to the node
 pub enum Input {
     Start { caller: String },
     Frame([u8; 9]),
     End,
 }
 
-// Where the router sends transmissions that are for the node itself, which is whoever calls the station's callsign
+/// Where the router sends transmissions that are for the node itself, which is whoever calls the station's callsign
 #[derive(Clone)]
 pub struct Tap {
+    /// Callsign, space padded, that a transmission's your-call field must match
     pub your_call: [u8; 8],
+    /// Channel the matching transmissions are sent to
     pub inputs: mpsc::Sender<Input>,
 }
 
@@ -156,7 +158,7 @@ async fn work(config: VoiceControl, transcriber: Transcriber, agent: Agent, spea
     }
 }
 
-// Start listening, and return the tap for the router to send the node's own transmissions to
+/// Start listening, and return the tap for the router to send the node's own transmissions to
 pub fn start(config: VoiceControl, ambeserver: String, callsign: &str, controls: Controls, speaker: Speaker) -> Tap {
     let (inputs, from_router) = mpsc::channel(256);
     let (to_worker, utterances) = mpsc::channel(MAX_WAITING_UTTERANCES);

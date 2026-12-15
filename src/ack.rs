@@ -13,10 +13,13 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(20);
 // Flag that says the repeater won't relay this one on
 const RELAY_UNAVAILABLE: u8 = 0x01;
 
+/// A request to acknowledge a finished RF transmission
 pub struct AckRequest {
-    // Whoever is being answered
+    /// Whoever is being answered
     pub your_call: [u8; 8],
+    /// Bit error rate of the transmission, as a percentage
     pub ber_percent: f32,
+    /// Signal strength of the transmission, in dBm
     pub dbm: Option<f32>,
 }
 
@@ -57,7 +60,7 @@ async fn run(ack: Ack, station: Station, port: Port, mut requests: mpsc::Receive
     }
 }
 
-// Attach the acknowledger to the router as a link that's only heard on the local radio. Returns where to send requests
+/// Attach the acknowledger to the router as a link that's only heard on the local radio. Returns where to send requests
 pub fn start(ack: Ack, station: Station, router: &mut Router) -> mpsc::Sender<AckRequest> {
     let (requests, from_requests) = mpsc::channel(4);
     let port = router.attach("ack", Scope::LocalOnly);
