@@ -185,14 +185,14 @@
     let marker = map.markers.get(peer.callsign);
     if (!marker) {
       marker = L.circleMarker(position, { radius: 7, color: "#b54708", fillColor: "#f79009", fillOpacity: 0.85, weight: 2, className: "peer-marker" }).addTo(map.instance);
-      marker.bindTooltip(peer.callsign, { direction: "top", offset: [0, -6] });
+      marker.bindTooltip(text(peer.callsign), { direction: "top", offset: [0, -6] });
       map.markers.set(peer.callsign, marker);
       keepInView();
     } else if (!marker.getLatLng().equals(position)) {
       marker.setLatLng(position);
       keepInView();
     }
-    marker.setTooltipContent(`${peer.callsign}${peer.fix.comment ? " — " + peer.fix.comment : ""}`);
+    marker.setTooltipContent(text(`${peer.callsign}${peer.fix.comment ? " — " + peer.fix.comment : ""}`));
     marker.getElement()?.classList.toggle("talking", peer.talking);
   }
 
