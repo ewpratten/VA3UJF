@@ -119,7 +119,7 @@ impl Vocoder {
         let mut decoded = Vec::new();
         for (kind, payload) in split_packets(&buffer[..length]) {
             if kind == TYPE_SPEECH && payload.len() >= 2 + SAMPLES_PER_FRAME * 2 {
-                decoded.push(Decoded::Speech(payload[2..2 + SAMPLES_PER_FRAME * 2].chunks_exact(2).map(|pair| i16::from_be_bytes([pair[0], pair[1]])).collect()));
+                decoded.push(Decoded::Speech(payload[2..2 + SAMPLES_PER_FRAME * 2].as_chunks::<2>().0.iter().map(|&pair| i16::from_be_bytes(pair)).collect()));
             } else if kind == TYPE_CHANNEL && payload.len() >= 11 {
                 decoded.push(Decoded::Frame(payload[2..11].try_into().unwrap()));
             }

@@ -93,10 +93,9 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
         tokio::spawn(aprs::run(config.station.clone(), aprs_config, shared.clone(), from_router));
         to_aprs
     });
-    let http_config = config.clone();
-    let http_shared = shared.clone();
+    let web_ui = http::App { config: config.clone(), directory, shared: shared.clone(), commands: command_sender, allstar: allstar_handle, echolink: echolink_handle, m17: m17_handle, metrics };
     tokio::spawn(async move {
-        if let Err(error) = http::serve(http_config, directory, http_shared, command_sender, allstar_handle, echolink_handle, m17_handle, metrics).await {
+        if let Err(error) = http::serve(web_ui).await {
             log::error!("Web UI failed: {error:#}");
         }
     });

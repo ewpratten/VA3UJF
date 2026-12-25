@@ -25,16 +25,17 @@ const PAGE: &str = include_str!("page.html");
 // Changes to the status are sent in batches, so a busy link doesn't flood the page
 const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(200);
 
+/// What the web UI shows and controls
 #[derive(Clone)]
-struct App {
-    config: Config,
-    directory: Directory,
-    shared: Shared,
-    commands: mpsc::Sender<Command>,
-    allstar: Option<allstar::Handle>,
-    echolink: Option<echolink::Handle>,
-    m17: Option<m17::Handle>,
-    metrics: Arc<Metrics>,
+pub(crate) struct App {
+    pub(crate) config: Config,
+    pub(crate) directory: Directory,
+    pub(crate) shared: Shared,
+    pub(crate) commands: mpsc::Sender<Command>,
+    pub(crate) allstar: Option<allstar::Handle>,
+    pub(crate) echolink: Option<echolink::Handle>,
+    pub(crate) m17: Option<m17::Handle>,
+    pub(crate) metrics: Arc<Metrics>,
 }
 
 // Checkboxes are only sent when ticked
@@ -215,9 +216,9 @@ fn routes(app: App) -> Router {
 }
 
 /// Serve the web UI and its API until the listener fails
-pub async fn serve(config: Config, directory: Directory, shared: Shared, commands: mpsc::Sender<Command>, allstar: Option<allstar::Handle>, echolink: Option<echolink::Handle>, m17: Option<m17::Handle>, metrics: Arc<Metrics>) -> anyhow::Result<()> {
-    let address = config.http_listen.clone().unwrap_or_else(|| "0.0.0.0:8080".to_string());
-    let app = routes(App { config, directory, shared, commands, allstar, echolink, m17, metrics });
+pub async fn serve(app: App) -> anyhow::Result<()> {
+    let address = app.config.http_listen.clone().unwrap_or_else(|| "0.0.0.0:8080".to_string());
+    let app = routes(app);
     let listener = tokio::net::TcpListener::bind(&address).await?;
     log::info!("Web UI on http://{address}");
     axum::serve(listener, app).await?;

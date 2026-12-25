@@ -241,7 +241,7 @@ impl Node {
                 self.heard = Some(Heard { stream_id, frame_number, last_heard: now });
             }
         }
-        for frame in stream.payload.chunks_exact(CODEC_FRAME_BYTES) {
+        for frame in stream.payload.as_chunks::<CODEC_FRAME_BYTES>().0 {
             let mut samples = vec![0; SAMPLES_PER_FRAME];
             self.decoder.decode(&mut samples, frame);
             self.playout.push(samples);

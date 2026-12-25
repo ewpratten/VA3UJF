@@ -294,12 +294,11 @@ pub async fn run(config: Config, directory: Directory, mut commands: mpsc::Recei
             received = socket_ready => {
                 let Ok((length, source)) = received else { continue };
                 let packet = buffer[..length].to_vec();
-                if let Some(link) = active.as_mut() {
-                    if source == link.destination {
-                        if let Err(error) = receive(link, &config, &mut streams, &packet, &from_reflector, &speaker).await {
-                            log::debug!("Bad reflector packet: {error}");
-                        }
-                    }
+                if let Some(link) = active.as_mut()
+                    && source == link.destination
+                    && let Err(error) = receive(link, &config, &mut streams, &packet, &from_reflector, &speaker).await
+                {
+                    log::debug!("Bad reflector packet: {error}");
                 }
             }
             command = commands.recv() => {

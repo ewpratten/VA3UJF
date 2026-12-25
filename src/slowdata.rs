@@ -103,6 +103,6 @@ mod tests {
     #[test]
     fn idle_slow_data_says_nothing() {
         let mut decoder = Decoder::default();
-        assert!(std::iter::repeat([0x16, 0x29, 0xF5]).take(40).filter_map(|frame| decoder.push(frame)).next().is_none());
+        assert!(std::iter::repeat_n([0x16, 0x29, 0xF5], 40).filter_map(|frame| decoder.push(frame)).next().is_none());
     }
 }

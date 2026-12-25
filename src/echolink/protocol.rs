@@ -40,7 +40,7 @@ fn add_text(packet: &mut Vec<u8>, item: u8, text: &str) {
 }
 
 fn pad_and_measure(packet: &mut Vec<u8>) {
-    while packet.len() % 4 != 0 {
+    while !packet.len().is_multiple_of(4) {
         packet.push(0);
     }
     let words = (packet.len() / 4 - 1) as u16;
@@ -133,11 +133,11 @@ pub fn voice_packet(sequence: u16, frames: &[[u8; GSM_BYTE_FRAME_LEN]]) -> Vec<u
 }
 
 /// The GSM frames in an audio packet. Anything else on the audio port, like text messages, isn't audio
-pub fn parse_voice(data: &[u8]) -> Option<Vec<&[u8]>> {
+pub fn parse_voice(data: &[u8]) -> Option<Vec<&[u8; GSM_BYTE_FRAME_LEN]>> {
     if data.len() < RTP_HEADER_LENGTH + GSM_BYTE_FRAME_LEN || data[0] != RTP_VERSION_BYTE || data[1] != PAYLOAD_TYPE_GSM {
         return None;
     }
-    Some(data[RTP_HEADER_LENGTH..].chunks_exact(GSM_BYTE_FRAME_LEN).collect())
+    Some(data[RTP_HEADER_LENGTH..].as_chunks::<GSM_BYTE_FRAME_LEN>().0.iter().collect())
 }
 
 /// Stateful GSM 06.10 encoder

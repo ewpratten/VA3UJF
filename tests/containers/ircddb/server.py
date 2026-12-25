@@ -7,7 +7,7 @@ SERVER_NAME = "fake-ircddb"
 
 
 # Answer the handful of IRC commands a gateway needs to believe it's connected, and log everything it says
-async def handle_client(reader, writer):
+async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     peer = writer.get_extra_info("peername")
     nickname = "*"
     print(f"connected {peer}", flush=True)
@@ -35,7 +35,7 @@ async def handle_client(reader, writer):
     print(f"disconnected {peer}", flush=True)
 
 
-async def serve(port):
+async def serve(port: int) -> None:
     server = await asyncio.start_server(handle_client, "0.0.0.0", port)
     print(f"listening on {port}", flush=True)
     async with server:

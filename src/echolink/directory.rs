@@ -78,10 +78,10 @@ fn parse_stations(reply: &[u8]) -> anyhow::Result<Vec<Station>> {
         if callsign == " " && data.starts_with("INCORRECT PASSWORD") {
             bail!("the directory says the password is incorrect");
         }
-        if let (Ok(id), Ok(address)) = (id.trim().parse(), address.trim().parse()) {
-            if !matches!(callsign, "." | " ") {
-                stations.push(Station { callsign: callsign.trim().to_uppercase(), id, address });
-            }
+        if let (Ok(id), Ok(address)) = (id.trim().parse(), address.trim().parse())
+            && !matches!(callsign, "." | " ")
+        {
+            stations.push(Station { callsign: callsign.trim().to_uppercase(), id, address });
         }
     }
     bail!("the station list doesn't end with +++")
