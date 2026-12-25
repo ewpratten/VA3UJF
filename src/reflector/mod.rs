@@ -1,9 +1,10 @@
 // Reflector links over DCS and DExtra, as an outgoing client of a single reflector at a time
 
+pub mod park;
+
 mod dcs;
 mod dextra;
 mod packets;
-pub mod park;
 mod protocol;
 
 use crate::config::{Config, Reflector};

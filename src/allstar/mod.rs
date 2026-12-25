@@ -1,14 +1,14 @@
 // An AllStar node implemented natively: IAX2 links to other nodes, registration with AllStarLink, and the link schedule
 
+pub mod mixer;
+#[cfg(test)]
+pub mod testing;
+
 mod directory;
 mod iax2;
-pub mod mixer;
 mod network;
 mod node;
 mod tokens;
-
-#[cfg(test)]
-pub mod testing;
 
 use crate::bridge;
 use crate::config::{Action, Allstar, ScheduleEntry, Station};
