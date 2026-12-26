@@ -1,4 +1,4 @@
-# Build from the repository root: docker build .
+# Build from the repository root: docker build 
 FROM rust:1-slim-trixie AS builder
 
 # The speech engine is a static C++ library, so linking needs a C++ toolchain
