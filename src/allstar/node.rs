@@ -44,7 +44,7 @@ const NEWKEY_ONE: &str = "!NEWKEY1!";
 const DISCONNECT: &str = "!!DISCONNECT!!";
 
 // How a link is keyed. Nodes that send !NEWKEY1! key by their voice. Older ones key with explicit key and unkey frames
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum NewKey {
     NotAllowed,
     Allowed,
@@ -52,7 +52,7 @@ enum NewKey {
 }
 
 // Where audio in the mix comes from. Links are named by their place in the list for the length of one mixing pass
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Source {
     Link(usize),
     DStar,

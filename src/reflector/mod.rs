@@ -158,6 +158,7 @@ async fn receive(active: &mut Active, config: &Config, streams: &mut Streams, pa
     let length = packet.len();
     let is_ack = length == 14 && &packet[10..13] == b"ACK";
     let is_nak = length == 14 && &packet[10..13] == b"NAK";
+
     // A refusal is asked again less and less often
     if is_nak {
         log::error!("{} refused the link, asking again in {:?}", active.target_text(), active.connect_retry);

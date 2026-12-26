@@ -19,7 +19,7 @@ const STREAM_TIMEOUT: Duration = Duration::from_secs(2);
 const PORT_DEPTH: usize = 256;
 
 /// Who a link's voice reaches, and whose voice reaches it
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Scope {
     // Hears the radio and every other link, and is heard by all of them
     Everyone,

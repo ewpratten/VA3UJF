@@ -14,7 +14,7 @@ pub const FRAMES_PER_SUPERFRAME: u8 = 21;
 pub const SILENT_AMBE: [u8; 9] = [0x9E, 0x8D, 0x32, 0x88, 0x26, 0x1A, 0x3F, 0x61, 0xE8];
 
 /// The 39 bytes the CRC covers, which is also the layout DCS and DExtra carry
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct Header {
     /// Control flags
@@ -32,7 +32,7 @@ pub struct Header {
 }
 
 /// A header followed by its CRC, as the modem and DExtra carry it
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct HeaderWithCrc {
     /// The header the CRC covers
@@ -42,7 +42,7 @@ pub struct HeaderWithCrc {
 }
 
 /// One piece of a D-STAR transmission
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Frame {
     Header(Header),
     Voice { sequence: u8, ambe: [u8; 9], slow_data: [u8; 3] },

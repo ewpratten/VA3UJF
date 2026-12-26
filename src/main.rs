@@ -110,6 +110,7 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+
     // Timestamps and sources on every line, with dependencies held to warnings so -v shows this program's own detail
     let mut logger = fern::Dispatch::new()
         .format(|out, message, record| out.finish(format_args!("{} {:<5} {} {}", chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%.3f%:z"), record.level(), record.target(), message)))

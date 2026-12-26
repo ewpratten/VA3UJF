@@ -19,7 +19,7 @@ pub const STANDARD_AUDIO_PORT: u16 = 5198;
 const MAX_DESCRIPTION_LENGTH: usize = 27;
 
 /// A station listed in the directory
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Station {
     /// Uppercased callsign
     pub callsign: String,

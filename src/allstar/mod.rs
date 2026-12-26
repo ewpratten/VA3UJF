@@ -29,7 +29,7 @@ pub const LINK_NAME: &str = "allstar";
 pub const LINK_KIND: &str = "allstar";
 
 /// Whether a link only listens or also transmits
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LinkMode {
     Monitor,
     Transceive,

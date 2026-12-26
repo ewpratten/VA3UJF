@@ -112,7 +112,7 @@ const LAGRQ_INTERVAL: Duration = Duration::from_secs(10);
 const TIMESTAMP_SKEW_MS: i64 = 160;
 
 /// Decoded IAX2 full frame
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FullFrame {
     /// Call number chosen by the sender
     pub source_call: u16,
@@ -135,7 +135,7 @@ pub struct FullFrame {
 }
 
 /// A parsed IAX2 datagram, either a full frame or a mini voice frame
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Datagram {
     Full(FullFrame),
     Mini { source_call: u16, timestamp: u16, payload: Vec<u8> },
@@ -221,7 +221,7 @@ pub fn parse(data: &[u8]) -> Option<Datagram> {
 }
 
 /// Information elements: a type byte, a length byte, then the value
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ies(Vec<(u8, Vec<u8>)>);
 
 impl Ies {

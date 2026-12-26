@@ -318,7 +318,7 @@ pub struct Action {
 }
 
 /// D-STAR reflector protocol a reflector speaks
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Dcs,

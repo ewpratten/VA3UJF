@@ -20,7 +20,7 @@ const DCS_TEXT_LENGTH: u8 = 0x21;
 const DCS_CONNECT_HTML: &str = "<table border=\"0\" width=\"95%\"><tr><td width=\"4%\"><img border=\"0\" src=hotspot.jpg></td><td width=\"96%\"><font size=\"2\"><b>HOTSPOT</b> va3ujf</font></td></tr></table>";
 
 /// The station callsign (cut to 7 characters), local module, remote module, NUL. Both protocols open a link and close it with this
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct ConnectPacket {
     /// Station callsign, space padded to eight bytes
@@ -45,7 +45,7 @@ impl ConnectPacket {
 /// DCS unlink request, which also names the reflector
 ///
 /// DCS names the reflector it's calling, and a link request also carries a page describing the station
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DcsUnlinkPacket {
     /// The shared connect fields
@@ -55,7 +55,7 @@ pub struct DcsUnlinkPacket {
 }
 
 /// DCS link request, carrying an HTML snippet describing the station
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DcsLinkPacket {
     /// The unlink packet fields this extends
@@ -76,7 +76,7 @@ impl DcsLinkPacket {
 /// DExtra keepalive
 ///
 /// Keepalives: DCS says who it's from and who it's for, DExtra only who it's from
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DextraPoll {
     /// Station callsign, space padded
@@ -86,7 +86,7 @@ pub struct DextraPoll {
 }
 
 /// DCS keepalive
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DcsPoll {
     /// The DExtra keepalive fields this extends
@@ -96,7 +96,7 @@ pub struct DcsPoll {
 }
 
 /// DExtra streams are DSVT packets: this prefix, then a header or one frame of voice
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DsvtPrefix {
     /// Always `DSVT`
@@ -127,7 +127,7 @@ impl DsvtPrefix {
 }
 
 /// DSVT packet opening a stream with its header
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DsvtHeaderPacket {
     /// DSVT prefix
@@ -144,7 +144,7 @@ impl DsvtHeaderPacket {
 }
 
 /// DSVT packet carrying one frame of voice
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DsvtVoicePacket {
     /// DSVT prefix
@@ -163,7 +163,7 @@ impl DsvtVoicePacket {
 }
 
 /// DCS carries the whole header in every frame of voice
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct DcsVoicePacket {
     /// Always `0001`

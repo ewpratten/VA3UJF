@@ -30,7 +30,7 @@ const RX_LINGER: Duration = Duration::from_millis(300);
 const TALKER_TIMEOUT: Duration = Duration::from_millis(500);
 
 // Where audio in the mix comes from. Links are named by their place in the list for the length of one mixing pass
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Source {
     Link(usize),
     DStar,

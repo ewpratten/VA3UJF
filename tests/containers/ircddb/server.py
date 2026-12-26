@@ -17,12 +17,12 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
         command, _, rest = text.partition(" ")
         command = command.upper()
 
-        # registration
+        # Registration
         if command == "NICK":
             nickname = rest.lstrip(":")
             writer.write(f":{SERVER_NAME} 001 {nickname} :Welcome to the fake ircDDB\r\n".encode())
 
-        # channels and keepalives
+        # Channels and keepalives
         elif command == "JOIN":
             channel = rest.split()[0]
             writer.write(f":{nickname}!{nickname}@{SERVER_NAME} JOIN {channel}\r\n:{SERVER_NAME} 366 {nickname} {channel} :End of NAMES list\r\n".encode())

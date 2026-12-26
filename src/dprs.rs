@@ -124,7 +124,7 @@ pub fn gate(line: &str, igate: &str) -> Option<String> {
 }
 
 /// A position, as the report gives it
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Fix {
     /// Latitude in decimal degrees, positive north
     pub latitude: f64,

@@ -89,7 +89,7 @@ pub fn parse_control(packet: &[u8]) -> Option<Control> {
 }
 
 /// One 40 ms slice of a voice stream, carrying the whole link setup frame beside its two frames of Codec 2
-#[derive(Clone, Copy, Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(Debug, Clone, Copy, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub struct StreamPacket {
     magic: [u8; 4],

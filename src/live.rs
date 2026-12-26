@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 /// A live event streamed to the web UI
-#[derive(Clone, Serialize, Debug, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     // How strongly the radio is hearing whoever is transmitting. The dBm needs the modem's RSSI calibration
