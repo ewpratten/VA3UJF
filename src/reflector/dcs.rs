@@ -19,12 +19,14 @@ impl ReflectorProtocol for Dcs {
     }
 
     fn connect_packet(&self, endpoint: &Endpoint, unlink: bool) -> Vec<u8> {
+        // Leave out the module to unlink
         let remote_module = if unlink { b' ' } else { endpoint.module };
         let unlink_packet = DcsUnlinkPacket { connect: ConnectPacket::new(endpoint.callsign, endpoint.local_module, remote_module), reflector: pad(endpoint.reflector) };
         if unlink { unlink_packet.as_bytes().to_vec() } else { DcsLinkPacket::new(unlink_packet).as_bytes().to_vec() }
     }
 
     fn poll_packet(&self, endpoint: &Endpoint) -> Vec<u8> {
+        // Put the module at the end of each name
         let mut callsign = pad::<8>(endpoint.callsign);
         callsign[7] = endpoint.local_module;
         let mut reflector = pad::<8>(endpoint.reflector);

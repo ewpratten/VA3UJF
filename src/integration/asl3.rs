@@ -15,6 +15,7 @@ struct Asl3 {
 
 impl Asl3 {
     fn start(our_address: &str, network: Option<&Network>) -> anyhow::Result<Self> {
+        // Start a container that links to our node
         let assets = container_assets("asl3");
         build_image("va3ujf-test-asl3", &assets.join("Dockerfile"), &assets)?;
         let (our_node, our_address) = (format!("OUR_NODE={OUR_NODE}"), format!("OUR_ADDRESS={our_address}"));

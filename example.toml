@@ -32,10 +32,12 @@ name = "DCS999"
 protocol = "dcs"
 address = "192.0.2.10"
 
-# Announces links coming and going, and reads the repeater's status back when someone sends an info request. A Piper voice does the speaking inside
-# this program, and it's vocoded through an AMBEserver: the [allstar] one unless ambeserver is set here. The Docker image carries a voice in the default directory
+# Announces links coming and going, and reads the repeater's status back when someone sends an info request
 [speech]
+# The AMBEserver that vocodes the speech, instead of the [allstar] one
 # ambeserver = "127.0.0.1:2460"
+
+# A Piper voice, which speaks inside this program. The Docker image carries one in the default directory
 # voice_directory = "/usr/share/va3ujf/voice"
 
 [allstar]
@@ -54,7 +56,8 @@ password = "hunter2"
 # [allstar.nodes]
 # "54321" = "192.0.2.20:4569"
 
-# Cron times are in the host's timezone. Unlink specific nodes rather than "all", so a schedule never drops a link made by hand
+# Cron times are in the host's timezone. Unlink specific nodes rather than "all", so a schedule never drops a link made
+# by hand
 [[allstar.schedule]]
 name = "Weekly Net"
 cron = "55 18 * * 2"

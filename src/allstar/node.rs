@@ -163,6 +163,7 @@ struct Node {
 }
 
 fn adjust_listed_mode(through: char, entry: &str) -> String {
+    // Lower the mode to that of the node in between
     let mut characters = entry.chars();
     let mode = characters.next().unwrap_or('T');
     let adjusted = match (through, mode) {
@@ -257,6 +258,7 @@ impl Node {
     }
 
     fn publish(&self) {
+        // Update the status, and announce finished transmissions
         let peers: Vec<PeerStatus> = self
             .links
             .iter()
@@ -441,6 +443,7 @@ impl Node {
     }
 
     fn close(&mut self, node: &str, now: Instant) {
+        // Release both directions before hanging up
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
         if link.up {
@@ -458,6 +461,7 @@ impl Node {
     }
 
     fn begin_dial(&mut self, node: &str, now: Instant) {
+        // Look up the address without holding up audio
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
         (link.resolving, link.attempt_started, link.redial_at) = (true, now, None);
@@ -491,6 +495,7 @@ impl Node {
     }
 
     fn start_call(&mut self, node: &str, address: SocketAddr, now: Instant) {
+        // Start the call with μ-law as the only format
         let call = self.allocate_call();
         let Some(index) = self.index_of(node) else { return };
         let mut session = Session::new(call, 0, address, now);
@@ -617,6 +622,7 @@ impl Node {
     }
 
     fn hang_up_with(&mut self, node: &str, cause: &str, now: Instant) {
+        // Try again only if the link is permanent
         log::warn!("AllStar: hanging up on node {node}: {cause}");
         if let Some(index) = self.index_of(node) {
             self.links[index].wanted = self.links[index].wanted && self.links[index].outbound && self.links[index].permanent;
@@ -633,6 +639,7 @@ impl Node {
     }
 
     fn handle_radio_key(&mut self, node: &str, now: Instant) {
+        // Ignore the old way to key if the node uses the new one
         let Some(index) = self.index_of(node) else { return };
         if self.links[index].newkey == NewKey::NotAllowed {
             return;
@@ -642,6 +649,7 @@ impl Node {
     }
 
     fn handle_text(&mut self, node: &str, text: &str, now: Instant) {
+        // Handle each kind of message
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
         match text {
@@ -685,6 +693,7 @@ impl Node {
     }
 
     fn handle_voice(&mut self, node: &str, payload: &[u8], now: Instant) {
+        // Key the link if needed, then pass on whole frames
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
         link.rx_last_heard = now;
@@ -782,6 +791,7 @@ impl Node {
     // ---- Time ----
 
     fn tick(&mut self, now: Instant) {
+        // Update every link, then send audio
         let nodes: Vec<String> = self.links.iter().map(|link| link.node.clone()).collect();
         for node in nodes {
             self.tick_link(&node, now);

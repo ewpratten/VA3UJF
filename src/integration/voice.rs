@@ -16,6 +16,7 @@ const VOICE_SHA256: &str = "8fb427b8637334072ee5723d72fa418c45bfdd4b7deebeacdf29
 const VOICE_DIRECTORY_VARIABLE: &str = "VA3UJF_VOICE_DIRECTORY";
 
 fn run(program: &str, arguments: &[&str]) -> anyhow::Result<String> {
+    // Run the program, and return what it prints
     let output = Command::new(program).args(arguments).output()?;
     anyhow::ensure!(output.status.success(), "{program} failed: {}", String::from_utf8_lossy(&output.stderr).trim());
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())

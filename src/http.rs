@@ -70,6 +70,7 @@ fn escape(text: &str) -> String {
 }
 
 async fn index(State(app): State<App>) -> Html<String> {
+    // Fill in the page
     let options: String = hosts::names(&app.directory).iter().map(|name| format!("<option value=\"{}\">", escape(name))).collect();
     let station = &app.config.station;
     Html(
@@ -81,6 +82,7 @@ async fn index(State(app): State<App>) -> Html<String> {
 }
 
 async fn status(State(app): State<App>) -> Json<state::Snapshot> {
+    // Calculate how long the current transmission has been going on
     let mut snapshot = state::read(&app.shared);
     if let Some(current) = snapshot.current.as_mut() {
         current.seconds = state::unix_now().saturating_sub(current.started_at);
@@ -144,6 +146,7 @@ async fn metrics(State(app): State<App>) -> impl IntoResponse {
 }
 
 async fn link(State(app): State<App>, Form(form): Form<LinkForm>) -> Response {
+    // Check the reflector and module before linking
     let module = form.module.trim().to_ascii_uppercase();
     let known = hosts::find(&app.directory, form.reflector.trim()).is_some();
     match (known, module.chars().next().filter(|letter| module.len() == 1 && letter.is_ascii_uppercase())) {
@@ -161,6 +164,7 @@ async fn unlink(State(app): State<App>) -> Redirect {
 }
 
 async fn m17_link(State(app): State<App>, Form(form): Form<LinkForm>) -> Response {
+    // Check the module before linking
     let Some(handle) = &app.m17 else { return (StatusCode::NOT_FOUND, "M17 isn't configured").into_response() };
     let module = form.module.trim().to_ascii_uppercase();
     let Some(module) = module.chars().next().filter(|letter| module.len() == 1 && letter.is_ascii_uppercase()) else {
@@ -181,6 +185,7 @@ async fn m17_unlink(State(app): State<App>) -> Response {
 }
 
 async fn allstar_action(app: &App, action: Action) -> Response {
+    // Check the action before running it
     let Some(handle) = &app.allstar else { return (StatusCode::NOT_FOUND, "AllStar isn't configured").into_response() };
     if let Err(error) = allstar::step(&action) {
         return (StatusCode::BAD_REQUEST, format!("{error:#}")).into_response();

@@ -136,12 +136,14 @@ impl Node {
     }
 
     fn send_hello(&mut self, index: usize, now: Instant) {
+        // Introduce the node
         let packet = protocol::hello(&self.echolink.callsign, &self.name);
         self.links[index].last_sent = now;
         self.send_control(&self.links[index], &packet);
     }
 
     fn publish(&self) {
+        // Update the status, and announce finished transmissions
         let peers: Vec<PeerStatus> = self.links.iter().map(|link| PeerStatus { id: link.callsign.clone(), mode: "transceive", outbound: link.outbound, connected: link.up, keyed: link.rx_keyed || link.tx_keyed, talking: link.rx_keyed }).collect();
         let spoken = spoken_links(&self.echolink.callsign, &peers);
         let mut finished = Vec::new();
@@ -189,6 +191,7 @@ impl Node {
     }
 
     fn handle_audio_packet(&mut self, data: &[u8], address: SocketAddr, now: Instant) {
+        // Buffer the audio, and key the link if needed
         let Some(index) = self.index_of_ip(address.ip()).filter(|index| self.links[*index].up) else { return };
         let Some(frames) = protocol::parse_voice(data) else { return };
         let link = &mut self.links[index];
@@ -260,6 +263,7 @@ impl Node {
     }
 
     fn accept_inbound(&mut self, callsign: &str, name: &str, address: SocketAddr, now: Instant) {
+        // Add the link, and respond
         let mut link = Link::new(callsign, address, false, now);
         link.name = name.to_string();
         self.links.push(link);
@@ -270,6 +274,7 @@ impl Node {
     }
 
     fn link_up(&mut self, index: usize, now: Instant) {
+        // Mark the link as up, and announce it
         let link = &mut self.links[index];
         (link.up, link.last_heard) = (true, now);
         log::info!("EchoLink: linked to {} ({})", link.callsign, if link.outbound { "outbound" } else { "inbound" });
@@ -372,6 +377,7 @@ impl Node {
     // ---- Time ----
 
     fn tick(&mut self, now: Instant) {
+        // Update every link, since any of them can go away, then send audio
         let mut index = 0;
         while index < self.links.len() {
             if !self.tick_link(index, now) {

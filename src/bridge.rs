@@ -73,6 +73,7 @@ struct Bridge {
 
 impl Bridge {
     fn lose_vocoder(&mut self, error: std::io::Error) {
+        // Forget everything that the vocoder was working on
         log::warn!("Vocoder lost: {error}");
         self.vocoder = None;
         self.vocoder_waiting_since = None;
@@ -145,6 +146,7 @@ impl Bridge {
     }
 
     async fn finish_inbound(&mut self) {
+        // End the transmission, and reset its state
         log::info!("D-STAR -> {}: end of transmission", self.settings.name);
         self.inbound_active = false;
         self.inbound_ending_since = None;
@@ -383,6 +385,7 @@ mod tests {
     }
 
     async fn start() -> (Shared, mpsc::Sender<Frame>, mpsc::Receiver<Frame>, mpsc::Sender<Audio>, mpsc::Receiver<Audio>) {
+        // Run a bridge, and wait for its vocoder
         let shared = Shared::default();
         let (to_bridge, from_router) = mpsc::channel(256);
         let (to_router, from_bridge) = mpsc::channel(256);

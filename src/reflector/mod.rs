@@ -97,6 +97,7 @@ impl Active {
 }
 
 async fn open(directory: &Directory, name: &str, module: char) -> anyhow::Result<Active> {
+    // Resolve the address, then open a socket for the link
     let reflector = hosts::find(directory, name).with_context(|| format!("unknown reflector {name}"))?;
     let protocol = implementation(reflector.protocol);
     let port = reflector.port.unwrap_or(protocol.default_port());
@@ -112,6 +113,7 @@ async fn open(directory: &Directory, name: &str, module: char) -> anyhow::Result
 }
 
 fn transmit_voice(active: &Active, transmit: &mut Transmit, ambe: [u8; 9], slow_data: [u8; 3], end: bool) -> Option<Vec<u8>> {
+    // Number the packet, and mark the last one
     transmit.header.as_ref()?;
     let sequence = if end { transmit.sequence | LAST_FRAME_FLAG } else { transmit.sequence };
     let packet = active.protocol.voice_packet(transmit, sequence, ambe, slow_data);
@@ -256,6 +258,7 @@ fn radio_voice(position: u8, ambe: [u8; 9], slow_data: [u8; 3]) -> Frame {
 }
 
 fn publish(shared: &Shared, active: Option<&Active>) {
+    // Update the status
     let target = active.map(Active::target_text);
     let connected = active.is_some_and(|link| link.connected);
     let spoken = match (&target, connected) {
@@ -385,6 +388,7 @@ mod tests {
     }
 
     async fn heard(streams: &mut Streams, packets: Vec<protocol::Voice>) -> Vec<Frame> {
+        // Receive all of the packets, then collect the frames
         let (sender, mut receiver) = mpsc::channel(64);
         for packet in packets {
             receive_voice(streams, packet, &sender).await.unwrap();

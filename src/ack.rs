@@ -32,6 +32,7 @@ fn ack_text(request: &AckRequest) -> String {
 }
 
 async fn transmit(port: &Port, station: &Station, request: &AckRequest) {
+    // Send the header, then the text in the pace of a transmission
     let header = Header {
         flags: [RELAY_UNAVAILABLE, 0, 0],
         repeater_2: pad(&format!("{:<7}G", station.callsign)),

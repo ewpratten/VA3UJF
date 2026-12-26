@@ -21,6 +21,7 @@ impl Tokens {
     }
 
     fn mac(&self, address: SocketAddr, time: u64) -> Hmac<Sha256> {
+        // Sign the address and time
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC takes keys of any length");
         mac.update(address.to_string().as_bytes());
         mac.update(&time.to_be_bytes());

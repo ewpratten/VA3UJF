@@ -128,6 +128,7 @@ impl Directory {
     }
 
     async fn exchange_with(address: SocketAddr, request: &[u8]) -> anyhow::Result<Vec<u8>> {
+        // Send the request, and read until the reply is complete
         let mut stream = timeout(CONNECT_TIMEOUT, TcpStream::connect(address)).await.context("connecting timed out")??;
         stream.write_all(request).await?;
         let mut reply = Vec::new();
@@ -164,6 +165,7 @@ impl Directory {
     }
 
     fn cached(&self, target: &str) -> Option<Station> {
+        // Look up the ID first, if this is one
         let cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let callsign = if is_station_id(target) { cache.by_id.get(&target.parse().ok()?)?.clone() } else { target.to_uppercase() };
         cache.by_callsign.get(&callsign).cloned()
@@ -182,6 +184,7 @@ impl Directory {
     }
 
     async fn configured_address(&self, callsign: &str) -> Option<SocketAddr> {
+        // Use the standard port unless there is another one
         let address = self.configured.get(&callsign.to_uppercase())?;
         let with_port = if address.contains(':') { address.clone() } else { format!("{address}:{STANDARD_AUDIO_PORT}") };
         lookup_host(with_port).await.ok()?.find(SocketAddr::is_ipv4)

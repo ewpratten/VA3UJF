@@ -102,6 +102,7 @@ async fn write_cache(hosts: &Hosts, text: &str) -> anyhow::Result<()> {
 }
 
 async fn refresh(config: &Config, hosts: &Hosts, directory: &Directory) -> anyhow::Result<()> {
+    // Install the list, even if it can't be cached
     log::info!("Pulling host list from {}", hosts.url);
     let text = fetch(&hosts.url).await?;
     install(config, directory, parse(&text)?);

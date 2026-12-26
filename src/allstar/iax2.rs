@@ -463,6 +463,7 @@ impl Session {
 
     #[allow(clippy::too_many_arguments)]
     fn emit(&mut self, now: Instant, frame_type: u8, subclass: u64, payload: Vec<u8>, timestamp: u32, sequence: Option<u8>, reliable: bool, final_frame: bool) {
+        // Number the frame, and send it again until it's acknowledged
         let oseq = sequence.unwrap_or_else(|| {
             let next = self.oseq;
             self.oseq = self.oseq.wrapping_add(1);

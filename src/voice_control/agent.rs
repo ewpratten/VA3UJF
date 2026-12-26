@@ -100,6 +100,7 @@ impl Controls {
     }
 
     async fn unlink(&self, arguments: UnlinkArguments) -> anyhow::Result<String> {
+        // Unlink from the network, or from all of its links
         let target = arguments.target.map(|target| target.trim().to_string()).filter(|target| !target.is_empty()).unwrap_or_else(|| "all".to_string());
         match arguments.network {
             Network::Allstar => {

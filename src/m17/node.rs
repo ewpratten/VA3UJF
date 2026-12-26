@@ -103,6 +103,7 @@ struct Node {
 }
 
 fn encode_frame(encoder: &mut Codec2, samples: &[i16]) -> [u8; CODEC_FRAME_BYTES] {
+    // Encode the samples
     let mut frame = [0; CODEC_FRAME_BYTES];
     encoder.encode(&mut frame, samples);
     frame
@@ -124,6 +125,7 @@ impl Node {
     }
 
     fn link(&mut self, name: &str, module: char) -> anyhow::Result<()> {
+        // Find the reflector, then start linking
         if !module.is_ascii_alphabetic() {
             bail!("reflector module must be a letter");
         }
@@ -169,6 +171,7 @@ impl Node {
     }
 
     async fn handle_resolved(&mut self, resolved: Resolved) {
+        // Ignore addresses for an earlier link
         if resolved.generation != self.link_generation {
             return;
         }
@@ -194,6 +197,7 @@ impl Node {
     // ---- Packets in ----
 
     async fn receive(&mut self, packet: &[u8], source: SocketAddr) {
+        // Only accept packets from the reflector
         let Some(link) = self.link.as_mut().filter(|link| link.address == Some(source)) else { return };
         link.last_heard = Instant::now();
         let Some(control) = protocol::parse_control(packet) else {
@@ -357,6 +361,7 @@ impl Node {
     }
 
     fn publish(&self) {
+        // Update the status, and announce finished transmissions
         let target = self.link.as_ref().map(Link::target_text);
         let connected = self.link.as_ref().is_some_and(|link| link.connected);
         let peers: Vec<PeerStatus> = target.iter().map(|target| PeerStatus { id: target.clone(), mode: "transceive", outbound: true, connected, keyed: self.heard.is_some() || self.sending.is_some(), talking: self.heard.is_some() }).collect();
@@ -480,6 +485,7 @@ mod tests {
     }
 
     async fn start() -> Fixture {
+        // Run a node that links to a fake reflector
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let address = socket.local_addr().unwrap();
         let (commands, command_receiver) = mpsc::channel(4);
@@ -492,6 +498,7 @@ mod tests {
     }
 
     async fn linked() -> Fixture {
+        // Accept the connection of the node
         let mut fixture = start().await;
         assert_eq!(fixture.reflector.expect(b"CONN").await, protocol::connect_packet("N0CALL", b'C'));
         fixture.reflector.say(b"ACKN").await;

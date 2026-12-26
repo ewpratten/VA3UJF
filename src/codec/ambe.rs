@@ -88,6 +88,7 @@ impl Vocoder {
     }
 
     async fn write(&mut self, packet: &[u8]) -> std::io::Result<()> {
+        // Remember the time, to know when the connection is idle
         self.socket.send(packet).await?;
         self.last_write = Instant::now();
         Ok(())

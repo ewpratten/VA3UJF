@@ -136,6 +136,7 @@ struct VoiceFiles {
 }
 
 fn find_voice_files(directory: &Path) -> anyhow::Result<VoiceFiles> {
+    // Look for the model and its data
     let model = std::fs::read_dir(directory)
         .with_context(|| format!("can't read the voice directory {}", directory.display()))?
         .filter_map(Result::ok)

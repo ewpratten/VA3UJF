@@ -104,6 +104,7 @@ impl Router {
     }
 
     fn attach_member(&mut self, kind: &'static str, scope: Scope, tracked: bool) -> Port {
+        // Forward frames from the member to the inbox
         let index = self.members.len();
         let (to_router, mut from_member) = mpsc::channel(PORT_DEPTH);
         let (to_member, from_router) = mpsc::channel(PORT_DEPTH);
@@ -407,6 +408,7 @@ mod tests {
     }
 
     async fn transmit(frames: &mpsc::Sender<Frame>, your_call: &str) {
+        // Send a short transmission
         frames.send(Frame::Header(header(your_call))).await.unwrap();
         frames.send(Frame::Voice { sequence: 0, ambe: [1; 9], slow_data: [2; 3] }).await.unwrap();
         frames.send(Frame::End).await.unwrap();
@@ -523,6 +525,7 @@ mod tests {
     }
 
     async fn rf_transmission(radio: &Port, frames: Vec<Frame>) {
+        // Send the frames between a header and an end
         radio.to_router.send(Frame::Header(header("CQCQCQ"))).await.unwrap();
         for frame in frames {
             radio.to_router.send(frame).await.unwrap();

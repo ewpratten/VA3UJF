@@ -191,6 +191,7 @@ mod tests {
     }
 
     async fn heard(frames: usize) -> Option<Utterance> {
+        // Send a transmission, and wait for what was heard
         let mut vocoder = Vocoder::connect(fake_server().await).await.unwrap();
         let (to_session, mut inputs) = mpsc::channel(256);
         let (to_worker, mut utterances) = mpsc::channel(4);

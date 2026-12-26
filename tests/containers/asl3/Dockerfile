@@ -1,4 +1,5 @@
-# A real AllStarLink 3 node (app_rpt on Asterisk) to link against, without the DAHDI kernel modules the stock container needs
+# A real AllStarLink 3 node (app_rpt on Asterisk) to link against, without the DAHDI kernel modules the stock container
+# needs
 FROM debian:13-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \

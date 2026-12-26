@@ -24,6 +24,7 @@ impl ReflectorProtocol for Dextra {
     }
 
     fn poll_packet(&self, endpoint: &Endpoint) -> Vec<u8> {
+        // Put the module at the end of the callsign
         let mut callsign = pad::<8>(endpoint.callsign);
         callsign[7] = endpoint.local_module;
         DextraPoll { callsign, terminator: 0 }.as_bytes().to_vec()

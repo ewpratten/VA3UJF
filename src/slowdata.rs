@@ -74,6 +74,7 @@ impl Decoder {
     }
 
     fn push_text(&mut self, block: &[u8]) -> Option<Decoded> {
+        // Collect the parts of the text, and skip one that was already read
         let start = (block[0] & 0x0F) as usize * TEXT_BLOCK_LENGTH;
         self.text.get_mut(start..start + TEXT_BLOCK_LENGTH)?.copy_from_slice(&block[1..]);
         let text: String = self.text.iter().map(|byte| if (0x20..0x7F).contains(byte) { *byte as char } else { ' ' }).collect::<String>().trim_end().to_string();

@@ -51,6 +51,7 @@ impl Meter {
     }
 
     fn heard(&mut self, samples: &[i16], shared: &Shared) {
+        // Keep the loudest frame until the next report
         let Some((source, callsign)) = self.waiting.pop_front() else { return };
         let dbfs = level_dbfs(samples);
         if self.loudest.as_ref().is_none_or(|(_, _, loudest)| dbfs > *loudest) {
@@ -69,6 +70,7 @@ impl Meter {
 }
 
 async fn session(vocoder: &mut Vocoder, shared: &Shared, inputs: &mut mpsc::Receiver<Input>) -> anyhow::Result<()> {
+    // Decode frames, and measure what comes back
     let mut meter = Meter::default();
     let mut housekeeping = interval(Duration::from_secs(1));
     loop {

@@ -34,12 +34,14 @@ fn with_receiver_report(mut body: Vec<u8>) -> Vec<u8> {
 }
 
 fn add_text(packet: &mut Vec<u8>, item: u8, text: &str) {
+    // Add the length, which has to fit in a byte
     let text = &text.as_bytes()[..text.len().min(255)];
     packet.extend([item, text.len() as u8]);
     packet.extend(text);
 }
 
 fn pad_and_measure(packet: &mut Vec<u8>) {
+    // Fill up the last word, then write the length
     while !packet.len().is_multiple_of(4) {
         packet.push(0);
     }

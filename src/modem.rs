@@ -85,6 +85,7 @@ impl Encoder<ModemFrame> for MmdvmCodec {
     type Error = std::io::Error;
 
     fn encode(&mut self, frame: ModemFrame, destination: &mut BytesMut) -> Result<(), Self::Error> {
+        // Write the length in its short or long form
         let mut length = frame.payload.len() + 3;
         destination.put_u8(FRAME_START);
         if length > 255 {
@@ -107,6 +108,7 @@ struct Calibration(BTreeMap<u16, i32>);
 
 impl Calibration {
     fn load(path: &Path) -> anyhow::Result<Self> {
+        // Read a pair of numbers from each line
         let text = std::fs::read_to_string(path).with_context(|| format!("couldn't read {}", path.display()))?;
         let points = text
             .lines()
@@ -120,6 +122,7 @@ impl Calibration {
     }
 
     fn dbm(&self, raw: u16) -> Option<f32> {
+        // Interpolate between the closest points
         let (above_raw, above_dbm) = self.0.range(raw..).next().map(|(raw, dbm)| (*raw, *dbm)).or_else(|| self.0.iter().next_back().map(|(raw, dbm)| (*raw, *dbm)))?;
         let Some((below_raw, below_dbm)) = self.0.range(..raw).next_back().map(|(raw, dbm)| (*raw, *dbm)).filter(|_| above_raw >= raw) else { return Some(above_dbm as f32) };
         let position = (raw - below_raw) as f32 / (above_raw - below_raw) as f32;
@@ -167,6 +170,7 @@ fn level_byte(percent: f32) -> u8 {
 }
 
 fn set_config_payload(protocol_version: u8, modem: &Modem) -> Vec<u8> {
+    // Fill in the layout that the protocol version uses
     let flags = (modem.rx_invert as u8) | (modem.tx_invert as u8) << 1 | (modem.ptt_invert as u8) << 2 | 0x80;
     let tx_delay = (modem.tx_delay_ms / 10) as u8;
     let mut payload = vec![0u8; if protocol_version == 1 { 23 } else { 37 }];
@@ -285,6 +289,7 @@ fn queue_for_transmit(pending: &mut VecDeque<Frame>, in_stream: &mut bool, frame
 }
 
 async fn session(link: &mut Link, calibration: &Calibration, shared: &Shared, from_modem: &mpsc::Sender<Frame>, to_modem: &mut mpsc::Receiver<Frame>) -> anyhow::Result<()> {
+    // Start without knowing how much space the modem has
     let mut status_timer = interval(STATUS_INTERVAL);
     let mut last_status = Instant::now();
     let mut free_slots = 0u8;

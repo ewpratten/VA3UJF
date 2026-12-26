@@ -82,6 +82,7 @@ fn nodes_field(snapshot: &Snapshot) -> String {
 }
 
 fn keyed_fields(snapshot: &Snapshot) -> (bool, u64) {
+    // Count from the start of this transmission, or from the last one
     let keyed = snapshot.current.is_some();
     let key_time = snapshot.current.as_ref().map(|current| state::unix_now().saturating_sub(current.started_at)).or_else(|| snapshot.heard.first().map(|heard| state::unix_now().saturating_sub(heard.started_at + heard.seconds))).unwrap_or(0);
     (keyed, key_time)
@@ -97,6 +98,7 @@ struct Poster {
 
 impl Poster {
     async fn post(&mut self, fields: &[(&str, String)]) {
+        // Post the fields, and log only the first failure
         self.sequence += 1;
         let mut query = vec![("node", self.node.to_string()), ("time", state::unix_now().to_string()), ("seqno", self.sequence.to_string())];
         query.extend(fields.iter().map(|(key, value)| (*key, value.clone())));

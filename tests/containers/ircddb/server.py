@@ -37,6 +37,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
 
 async def serve(port: int) -> None:
+    # Accept clients until the server is stopped
     server = await asyncio.start_server(handle_client, "0.0.0.0", port)
     print(f"listening on {port}", flush=True)
     async with server:
