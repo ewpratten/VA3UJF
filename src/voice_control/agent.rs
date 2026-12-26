@@ -8,18 +8,18 @@ use crate::reflector;
 use crate::speech::{module_letter, spelled, status_text};
 use crate::state::{self, Shared};
 use anyhow::Context;
-use rig_core::client::CompletionClient;
-use rig_core::completion::{Prompt, ToolDefinition};
-use rig_core::http_client::{HeaderMap, HeaderValue};
-use rig_core::providers::openai;
-use rig_core::tool::Tool;
+use reqwest::header::{HeaderMap, HeaderValue};
+use rig_agent::agent::AgentBuilder;
+use rig_core::providers::openai::{OpenAI, OpenAIConfig};
+use rig_core::tool::{Tool, ToolContext};
+use rig_reqwest::ReqwestClient;
 use serde::Deserialize;
 use serde_json::json;
 use std::convert::Infallible;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-const MAX_TOOL_TURNS: usize = 4;
+const MAX_MODEL_CALLS: usize = 6;
 
 /// What the tools act on
 pub struct Controls {
@@ -123,25 +123,25 @@ impl Tool for LinkTool {
     type Args = LinkArguments;
     type Output = String;
 
-    async fn definition(&self, _prompt: String) -> ToolDefinition {
-        ToolDefinition {
-            name: Self::NAME.to_string(),
-            description: "Link this node to an AllStar node, an EchoLink station, or a D-STAR reflector".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "network": network_schema(),
-                    "target": { "type": "string", "description": "The AllStar node number, EchoLink callsign or number, or reflector name, with no spaces" },
-                    "module": { "type": "string", "description": "The reflector's module, as a letter like A. Only for reflectors" },
-                    "monitor": { "type": "boolean", "description": "Listen only. Only for AllStar" },
-                    "permanent": { "type": "boolean", "description": "Redial if the link drops. Only for AllStar, and only when asked" }
-                },
-                "required": ["network", "target"]
-            }),
-        }
+    fn description(&self) -> String {
+        "Link this node to an AllStar node, an EchoLink station, or a D-STAR reflector".to_string()
     }
 
-    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+    fn parameters(&self) -> serde_json::Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "network": network_schema(),
+                "target": { "type": "string", "description": "The AllStar node number, EchoLink callsign or number, or reflector name, with no spaces" },
+                "module": { "type": "string", "description": "The reflector's module, as a letter like A. Only for reflectors" },
+                "monitor": { "type": "boolean", "description": "Listen only. Only for AllStar" },
+                "permanent": { "type": "boolean", "description": "Redial if the link drops. Only for AllStar, and only when asked" }
+            },
+            "required": ["network", "target"]
+        })
+    }
+
+    async fn call(&self, _context: &mut ToolContext, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
         outcome(self.0.link(arguments).await)
     }
 }
@@ -152,22 +152,22 @@ impl Tool for UnlinkTool {
     type Args = UnlinkArguments;
     type Output = String;
 
-    async fn definition(&self, _prompt: String) -> ToolDefinition {
-        ToolDefinition {
-            name: Self::NAME.to_string(),
-            description: "Drop one link, or all of a network's links".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "network": network_schema(),
-                    "target": { "type": "string", "description": "What to drop, or \"all\" for everything on the network. A reflector has only one link, so it needs no target" }
-                },
-                "required": ["network"]
-            }),
-        }
+    fn description(&self) -> String {
+        "Drop one link, or all of a network's links".to_string()
     }
 
-    async fn call(&self, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+    fn parameters(&self) -> serde_json::Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "network": network_schema(),
+                "target": { "type": "string", "description": "What to drop, or \"all\" for everything on the network. A reflector has only one link, so it needs no target" }
+            },
+            "required": ["network"]
+        })
+    }
+
+    async fn call(&self, _context: &mut ToolContext, arguments: Self::Args) -> Result<Self::Output, Self::Error> {
         outcome(self.0.unlink(arguments).await)
     }
 }
@@ -178,11 +178,15 @@ impl Tool for StatusTool {
     type Args = NoArguments;
     type Output = String;
 
-    async fn definition(&self, _prompt: String) -> ToolDefinition {
-        ToolDefinition { name: Self::NAME.to_string(), description: "What this node is linked to right now".to_string(), parameters: json!({ "type": "object", "properties": {} }) }
+    fn description(&self) -> String {
+        "What this node is linked to right now".to_string()
     }
 
-    async fn call(&self, _arguments: Self::Args) -> Result<Self::Output, Self::Error> {
+    fn parameters(&self) -> serde_json::Value {
+        json!({ "type": "object", "properties": {} })
+    }
+
+    async fn call(&self, _context: &mut ToolContext, _arguments: Self::Args) -> Result<Self::Output, Self::Error> {
         Ok(status_text(&self.0.station, &state::read(&self.0.shared)))
     }
 }
@@ -203,7 +207,7 @@ pub fn speakable(text: &str) -> String {
 
 /// Language model agent that turns operator requests into link actions through AI Gateway
 pub struct Agent {
-    client: openai::CompletionsClient,
+    client: OpenAI,
     model: String,
     controls: Arc<Controls>,
 }
@@ -216,7 +220,8 @@ impl Agent {
         let mut headers = HeaderMap::new();
         headers.insert("cf-aig-authorization", HeaderValue::from_str(&format!("Bearer {token}")).context("the gateway token isn't a valid header")?);
         let base_url = format!("https://gateway.ai.cloudflare.com/v1/{}/{}/workers-ai/v1", config.account_id, config.gateway_id);
-        let client = openai::Client::builder().api_key(token).base_url(base_url).http_headers(headers).build()?.completions_api();
+        let http = reqwest::Client::builder().default_headers(headers).build()?;
+        let client = OpenAIConfig::new(token).with_base_url(base_url).connect(ReqwestClient::from(http));
         Ok(Agent { client, model: config.model.clone(), controls: Arc::new(controls) })
     }
 
@@ -241,9 +246,9 @@ impl Agent {
             networks = networks.join(", "),
             status = status_text(&controls.station, &state::read(&controls.shared)),
         );
-        let agent = self.client.agent(&self.model).preamble(&preamble).tool(LinkTool(controls.clone())).tool(UnlinkTool(controls.clone())).tool(StatusTool(controls.clone())).build();
-        let reply = agent.prompt(request).max_turns(MAX_TOOL_TURNS).await?;
-        Ok(speakable(reply.trim()))
+        let agent = AgentBuilder::new(self.client.chat(&self.model)).preamble(&preamble).tool(LinkTool(controls.clone())).tool(UnlinkTool(controls.clone())).tool(StatusTool(controls.clone())).build();
+        let reply = agent.prompt(request).max_turns(MAX_MODEL_CALLS).await?;
+        Ok(speakable(reply.output().trim()))
     }
 }
 
