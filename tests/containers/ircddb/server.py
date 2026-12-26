@@ -6,12 +6,13 @@ import sys
 SERVER_NAME = "fake-ircddb"
 
 
-# Answer the handful of IRC commands a gateway needs to believe it's connected, and log everything it says
+# Answer the few IRC commands a gateway needs to believe it's connected
 async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     peer = writer.get_extra_info("peername")
     nickname = "*"
     print(f"connected {peer}", flush=True)
     while line := await reader.readline():
+        # Log the line, and split off the command
         text = line.decode(errors="replace").strip()
         print(f"received {text}", flush=True)
         command, _, rest = text.partition(" ")
@@ -48,6 +49,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=9007, help="Port to listen on")
     args = ap.parse_args()
 
+    # Run the server
     asyncio.run(serve(args.port))
     return 0
 

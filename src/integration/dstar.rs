@@ -1,5 +1,5 @@
-// Links this program's reflector client into a real DStarGateway, with the test standing in for MMDVMHost and a fake ircDDB behind the gateway.
-// A relay container is the repeater's address on the network, since the gateway only accepts a repeater by its IP
+// Links our reflector client into a real DStarGateway, with the test as MMDVMHost,
+// a fake ircDDB, and a relay at the only IP the gateway accepts a repeater from
 
 use super::{build_image, container_assets, containers_available, Container, Network};
 use crate::config::Config;
@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 const GATEWAY_CALLSIGN: &str = "N0GATE";
 const HOTSPOT_CALLSIGN: &str = "N0CALL";
 
-// Streams only reach the gateway's repeater when they're addressed to it, so the link is named after the gateway
+// Streams only reach the gateway's repeater when addressed to it, so use its name
 const REFLECTOR_NAME: &str = GATEWAY_CALLSIGN;
 const FRAMES: usize = 20;
 
@@ -56,6 +56,7 @@ async fn receive_homebrew(socket: &UdpSocket, patience: Duration) -> (Option<Hea
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn our_reflector_client_trades_voice_with_a_real_dstargateway() {
+    // Start a fake ircDDB, if Docker is available
     if !containers_available() {
         return;
     }
@@ -65,7 +66,7 @@ async fn our_reflector_client_trades_voice_with_a_real_dstargateway() {
     let ircddb = Container::start("va3ujf-test-ircddb", &["--network", &network.name, "--network-alias", "ircddb"]).unwrap();
     ircddb.wait_for_logs("listening on 9007", Duration::from_secs(30)).unwrap();
 
-    // The test is the repeater, reached through the relay: it sees what the gateway sends, and sends what MMDVMHost would
+    // The test is the repeater, trading packets with the gateway through the relay
     let repeater = UdpSocket::bind("0.0.0.0:0").await.unwrap();
     let repeater_port = repeater.local_addr().unwrap().port().to_string();
     let relay_assets = container_assets("relay");
@@ -115,7 +116,7 @@ async fn our_reflector_client_trades_voice_with_a_real_dstargateway() {
     // The link is announced out loud
     assert_eq!(announcements.try_recv().ok(), Some(Announcement::Text("Linked to reflector N 0 G A T E, module Bravo.".into())));
 
-    // The gateway announces the new link on both sides, and we want that done before our own voice goes through
+    // Let the gateway announce the link on both sides before sending our own voice
     tokio::time::sleep(Duration::from_secs(5)).await;
     while from_reflector.try_recv().is_ok() {}
     let mut discard = [0u8; 512];

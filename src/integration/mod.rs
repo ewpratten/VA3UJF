@@ -1,4 +1,4 @@
-// Docker-backed fixtures, so tests can run against the real software this program replaces or talks to
+// Docker-backed fixtures for testing against real software
 
 mod asl3;
 mod dstar;
@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-// Container tests skip themselves without a Docker daemon. These choose otherwise
+// Skip the container tests, or fail them when there's no Docker daemon
 const SKIP_VARIABLE: &str = "VA3UJF_SKIP_CONTAINERS";
 const REQUIRE_VARIABLE: &str = "VA3UJF_REQUIRE_CONTAINERS";
 

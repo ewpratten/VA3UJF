@@ -1,4 +1,5 @@
-// D-STAR slow data: three bytes riding along with each voice frame, which pairs up into blocks of a type and five bytes of payload
+// D-STAR slow data, three bytes with each voice frame, which pair up into blocks
+// of a type and five bytes of payload
 
 use crate::dprs::Sentences;
 
@@ -90,7 +91,7 @@ mod tests {
     use crate::dstar::build_slow_data_blocks;
 
     #[test]
-    fn a_text_message_fills_in_as_its_blocks_arrive() {
+    fn test_a_text_message_fills_in_as_its_blocks_arrive() {
         let mut decoder = Decoder::default();
         let heard: Vec<Decoded> = build_slow_data_blocks("Hello from the test").into_iter().filter_map(|frame| decoder.push(frame)).collect();
         assert_eq!(heard.last(), Some(&Decoded::Text("Hello from the test".into())));
@@ -101,7 +102,7 @@ mod tests {
     }
 
     #[test]
-    fn idle_slow_data_says_nothing() {
+    fn test_idle_slow_data_says_nothing() {
         let mut decoder = Decoder::default();
         assert!(std::iter::repeat_n([0x16, 0x29, 0xF5], 40).filter_map(|frame| decoder.push(frame)).next().is_none());
     }

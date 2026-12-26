@@ -1,4 +1,4 @@
-// EchoLink's packets: RTCP for connecting and staying connected, and RTP carrying GSM audio
+// EchoLink's packets: RTCP for the connection, and RTP carrying GSM audio
 
 use oxideav_gsm::{DecoderState, EncoderState, UnpackedFrame, FRAME_SAMPLES, GSM_BYTE_FRAME_LEN};
 
@@ -26,7 +26,7 @@ pub enum Control {
     Bye,
 }
 
-// Every control packet starts with an empty receiver report, which is what EchoLink clients expect
+// EchoLink clients expect an empty receiver report at the start of control packets
 fn with_receiver_report(mut body: Vec<u8>) -> Vec<u8> {
     let mut packet = vec![RTCP_VERSION << 6, RTCP_RECEIVER_REPORT, 0, 1, 0, 0, 0, 0];
     packet.append(&mut body);
@@ -72,12 +72,12 @@ fn add_text_without_item(packet: &mut Vec<u8>, text: &str) {
     packet.extend(text.as_bytes());
 }
 
-// Remote callsigns end up in logs and speech, so only what a callsign can contain gets through
+// Callsigns end up in logs and speech, so only allow what a callsign can contain
 fn sanitized_callsign(text: &str) -> String {
     text.chars().filter(|character| character.is_ascii_alphanumeric() || "-/*_".contains(*character)).take(MAX_CALLSIGN_LENGTH).collect()
 }
 
-// Walk the subpackets of a compound RTCP packet, which must open with a sender or receiver report
+// Split a compound RTCP packet, which must open with a sender or receiver report
 fn subpackets(data: &[u8]) -> Option<Vec<(u8, &[u8])>> {
     let valid_version = |byte: u8| matches!(byte >> 6, RTCP_VERSION | 1);
     if data.len() < 4 || !valid_version(data[0]) || data[0] & 0x20 != 0 || !matches!(data[1], RTCP_SENDER_REPORT | RTCP_RECEIVER_REPORT) {
@@ -141,7 +141,7 @@ pub fn parse_voice(data: &[u8]) -> Option<Vec<&[u8; GSM_BYTE_FRAME_LEN]>> {
 }
 
 /// Stateful GSM 06.10 encoder
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Encoder(EncoderState);
 
 impl Encoder {
@@ -154,7 +154,7 @@ impl Encoder {
 }
 
 /// Stateful GSM 06.10 decoder
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Decoder(DecoderState);
 
 impl Decoder {
@@ -170,7 +170,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_hello_is_the_receiver_report_and_source_description_clients_expect() {
+    fn test_a_hello_is_the_receiver_report_and_source_description_clients_expect() {
         let packet = hello("N0CALL-L", "Test");
         assert_eq!(&packet[..8], &[0xC0, 201, 0, 1, 0, 0, 0, 0]);
         assert_eq!(&packet[8..12], &[0xC1, 202, 0, (packet.len() as u8 - 8) / 4 - 1]);
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bye_is_a_receiver_report_and_a_goodbye() {
+    fn test_a_bye_is_a_receiver_report_and_a_goodbye() {
         let packet = bye();
         assert_eq!(&packet[8..12], &[0xC1, 203, 0, 3]);
         assert_eq!(packet.len(), 24);
@@ -188,19 +188,19 @@ mod tests {
     }
 
     #[test]
-    fn a_hello_is_read_back_into_a_callsign_and_name() {
+    fn test_a_hello_is_read_back_into_a_callsign_and_name() {
         assert_eq!(parse_control(&hello("W1AW-R", "Hiram Percy")), Some(Control::Hello { callsign: "W1AW-R".into(), name: "Hiram Percy".into() }));
         assert_eq!(parse_control(&hello("*ECHOTEST*", "")), Some(Control::Hello { callsign: "*ECHOTEST*".into(), name: String::new() }));
     }
 
     #[test]
-    fn callsigns_are_cleaned_of_anything_a_callsign_can_not_hold() {
+    fn test_callsigns_are_cleaned_of_anything_a_callsign_can_not_hold() {
         assert_eq!(sanitized_callsign("N0CALL$(reboot)-L"), "N0CALLreboot-L");
         assert_eq!(sanitized_callsign(&"A".repeat(100)).len(), MAX_CALLSIGN_LENGTH);
     }
 
     #[test]
-    fn malformed_control_packets_are_ignored() {
+    fn test_malformed_control_packets_are_ignored() {
         assert_eq!(parse_control(&[]), None);
         assert_eq!(parse_control(&[0xC0, 201, 0, 1]), None);
         assert_eq!(parse_control(&hello("N0CALL", "x")[..14]), None);
@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn voice_packets_carry_four_gsm_frames_after_the_rtp_header() {
+    fn test_voice_packets_carry_four_gsm_frames_after_the_rtp_header() {
         let packet = voice_packet(7, &[[1; 33], [2; 33], [3; 33], [4; 33]]);
         assert_eq!(packet.len(), 12 + 4 * 33);
         assert_eq!(&packet[..4], &[0xC0, 3, 0, 7]);
@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn speech_survives_a_round_trip_through_gsm() {
+    fn test_speech_survives_a_round_trip_through_gsm() {
         let (mut encoder, mut decoder) = (Encoder::default(), Decoder::default());
         let tone: Vec<i16> = (0..FRAME_SAMPLES * 10).map(|index| ((index as f32 * 0.3).sin() * 8000.0) as i16).collect();
         let heard: Vec<i16> = tone.chunks(FRAME_SAMPLES).flat_map(|chunk| decoder.decode(&encoder.encode(chunk)).unwrap()).collect();

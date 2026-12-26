@@ -1,4 +1,4 @@
-// Call tokens prove a caller can receive at the address it claims, before any state is kept for it
+// Tokens prove a caller can receive at its address, before we keep any state
 
 use crate::state;
 use hmac::{Hmac, KeyInit, Mac};
@@ -16,7 +16,7 @@ impl Tokens {
     /// Create a token issuer with a fresh random key
     pub fn new() -> Self {
         let mut key = [0; 32];
-        getrandom::fill(&mut key).expect("the system has no source of randomness");
+        getrandom::fill(&mut key).expect("The system has no source of randomness");
         Tokens { key }
     }
 
@@ -47,7 +47,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn call_tokens_only_work_for_the_address_they_were_issued_to() {
+    fn test_call_tokens_only_work_for_the_address_they_were_issued_to() {
         let tokens = Tokens::new();
         let (first, second): (SocketAddr, SocketAddr) = ("192.0.2.1:4569".parse().unwrap(), "192.0.2.2:4569".parse().unwrap());
         let token = tokens.issue(first);
@@ -57,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn expired_tokens_are_refused_even_with_a_genuine_tag() {
+    fn test_expired_tokens_are_refused_even_with_a_genuine_tag() {
         let tokens = Tokens::new();
         let address: SocketAddr = "192.0.2.1:4569".parse().unwrap();
         let time = state::unix_now() - 60;

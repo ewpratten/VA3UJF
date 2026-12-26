@@ -25,6 +25,8 @@ const PAGE: &str = include_str!("page.html");
 // Changes to the status are sent in batches, so a busy link doesn't flood the page
 const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(200);
 
+// NOTE: The settings contain passwords
+// ewplint: off rust
 /// What the web UI shows and controls
 #[derive(Clone)]
 pub(crate) struct App {
@@ -37,6 +39,7 @@ pub(crate) struct App {
     pub(crate) m17: Option<m17::Handle>,
     pub(crate) metrics: Arc<Metrics>,
 }
+// ewplint: on rust
 
 // Checkboxes are only sent when ticked
 #[derive(Deserialize)]
@@ -85,8 +88,9 @@ async fn status(State(app): State<App>) -> Json<state::Snapshot> {
     Json(snapshot)
 }
 
-// The status as it is now, then each change to it, along with the events as they happen
+// Send the current status, then each change to it and the events as they happen
 async fn stream(app: App, mut socket: WebSocket) {
+    // Subscribe to the status and the events
     let mut snapshots = app.shared.subscribe();
     let mut events = app.shared.subscribe_events();
     let mut batch = interval(SNAPSHOT_INTERVAL);
@@ -234,7 +238,7 @@ mod tests {
 
     async fn next_json(socket: &mut (impl StreamExt<Item = Result<ClientMessage, tokio_tungstenite::tungstenite::Error>> + Unpin)) -> serde_json::Value {
         loop {
-            let message = tokio::time::timeout(Duration::from_secs(3), socket.next()).await.expect("a message").expect("the socket to stay open").unwrap();
+            let message = tokio::time::timeout(Duration::from_secs(3), socket.next()).await.expect("A message").expect("The socket to stay open").unwrap();
             if let ClientMessage::Text(text) = message {
                 return serde_json::from_str(text.as_str()).unwrap();
             }
@@ -242,7 +246,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_page_is_sent_the_status_and_then_each_change_and_event_as_it_happens() {
+    async fn test_the_page_is_sent_the_status_and_then_each_change_and_event_as_it_happens() {
         let config: Config = toml::from_str("[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.25\nlongitude = -90.5\n[modem]\nport = \"/dev/null\"\n").unwrap();
         let directory = hosts::directory(&config);
         let shared = Shared::default();
@@ -278,7 +282,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_page_knows_where_the_repeater_is() {
+    async fn test_the_page_knows_where_the_repeater_is() {
         let config: Config = toml::from_str("[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.25\nlongitude = -90.5\n[modem]\nport = \"/dev/null\"\n").unwrap();
         let directory = hosts::directory(&config);
         let app = App { config, directory, shared: Shared::default(), commands: mpsc::channel(1).0, allstar: None, echolink: None, m17: None, metrics: Arc::new(Metrics::new()) };
@@ -288,7 +292,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prometheus_can_scrape_the_metrics_from_the_same_port() {
+    async fn test_prometheus_can_scrape_the_metrics_from_the_same_port() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let config: Config = toml::from_str("[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.25\nlongitude = -90.5\n[modem]\nport = \"/dev/null\"\n").unwrap();
         let directory = hosts::directory(&config);

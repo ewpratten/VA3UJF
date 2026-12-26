@@ -1,4 +1,4 @@
-// Arbitrates the channel between the radio and its links, and fans each stream out to where it belongs
+// Arbitrates the channel between the radio and links, and fans out each stream
 
 use crate::ack::AckRequest;
 use crate::codec::fec;
@@ -24,7 +24,7 @@ pub enum Scope {
     // Hears the radio and every other link, and is heard by all of them
     Everyone,
 
-    // Hears nothing, and is heard on the radio only. For announcements
+    // Hears nothing, and is heard on the radio only, for announcements
     LocalOnly,
 }
 
@@ -44,7 +44,7 @@ struct Member {
     tracked: bool,
     to_member: mpsc::Sender<Frame>,
 
-    // Whether it's falling behind and having frames dropped, so that's only logged once
+    // Whether it's falling behind and losing frames, so that's only logged once
     lagging: bool,
 }
 
@@ -56,11 +56,11 @@ pub struct Router {
     // The radio is always the first member
     members: Vec<Member>,
 
-    // Where the voice of every transmission goes to be measured, if anything is measuring
+    // Where voice goes to be measured, if anything is measuring
     meter: Option<mpsc::Sender<meter::Input>>,
 }
 
-// A member that isn't keeping up misses frames rather than holding up everyone else
+// A member that isn't keeping up misses frames rather than holding up the others
 fn deliver(members: &mut [Member], sender: usize, frame: &Frame) {
     let radio_only = members[sender].scope == Scope::LocalOnly;
     for (index, member) in members.iter_mut().enumerate() {
@@ -121,7 +121,7 @@ impl Router {
 
     /// Route frames until every link has gone
     pub async fn run(self, mut taps: RadioTaps, shared: Shared) {
-        // The router stops once every link has gone, which needs it to hold no handle on its own inbox
+        // Drop our own inbox handle, so the router stops once every link has gone
         let Router { mut inbox, inbox_sender, mut members, meter } = self;
         drop(inbox_sender);
         let mut events = shared.subscribe_events();
@@ -130,7 +130,9 @@ impl Router {
         let mut active: Option<Active> = None;
         let mut tick = interval(Duration::from_millis(250));
 
+        // Route each frame to whoever should hear it
         loop {
+            // Wait for the next frame
             let (sender, frame) = tokio::select! {
                 received = inbox.recv() => match received {
                     Some(received) => received,
@@ -183,6 +185,7 @@ impl Router {
                 continue;
             }
 
+            // Start a transmission at its header, or refresh the current one
             let kind = members[sender].kind;
             let tracked = members[sender].tracked;
             let metered = members[sender].scope == Scope::Everyone;
@@ -205,7 +208,7 @@ impl Router {
             holder.heard = Instant::now();
             let callsign = holder.callsign.clone();
 
-            // Voice moving through the repeater is measured for how loud it is. If the meter can't keep up, it misses some
+            // Measure how loud the voice is, skipping frames if the meter can't keep up
             if let (true, Some(meter)) = (metered, &meter) {
                 let _ = match &frame {
                     Frame::Header(_) => meter.try_send(meter::Input::Start),
@@ -227,6 +230,7 @@ impl Router {
             // An info request is answered out loud, and goes no further than the repeater
             let for_repeater_only = sender == 0 && taps.observe(&frame);
 
+            // Close out a finished transmission, and pass the frame on if others can hear it
             if matches!(frame, Frame::End) {
                 let finished = active.take();
                 state::end_transmission(&shared);
@@ -296,6 +300,7 @@ fn publish_decoded(shared: &Shared, taps: &mut RadioTaps, from_radio: bool, call
             ("text", text)
         }
         Decoded::Gps(line) => {
+            // Share the station's position, and remember it for the peer
             if let Some(fix) = dprs::parse_fix(&line) {
                 shared.emit(Event::Position { callsign: callsign.to_string(), latitude: fix.latitude, longitude: fix.longitude, comment: fix.comment.clone() });
                 state::update(shared, |snapshot| {
@@ -316,7 +321,7 @@ fn publish_decoded(shared: &Shared, taps: &mut RadioTaps, from_radio: bool, call
     shared.emit(Event::SlowData { callsign: callsign.to_string(), kind, text });
 }
 
-// Tell the web UI how an RF transmission went, and have the repeater say so to whoever sent it
+// Report how an RF transmission went, to the web UI and to whoever sent it
 fn report_quality(shared: &Shared, taps: &RadioTaps, finished: &Active, quality: &RfQuality) {
     let (ber_percent, dbm, seconds) = (quality.ber_percent(), quality.dbm(), quality.frames as f32 / 50.0);
     state::update(shared, |snapshot| {
@@ -331,13 +336,13 @@ fn report_quality(shared: &Shared, taps: &RadioTaps, finished: &Active, quality:
     }
 }
 
-// Sent as the "your call" of a transmission, this asks the repeater to describe itself
+// Sent as the "your call", this asks the repeater to describe itself
 fn is_info_request(header: &Header) -> bool {
     header.your_call == pad::<8>("       I")
 }
 
 /// What the repeater does with what it hears directly over RF, before it goes anywhere else
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct RadioTaps {
     /// Where D-PRS reports go on their way to APRS-IS
     pub position_reports: Option<mpsc::Sender<String>>,
@@ -348,7 +353,7 @@ pub struct RadioTaps {
     /// Where voice commands go
     pub commands: Option<voice_control::Tap>,
 
-    // Whether the stream being heard is a request to the repeater, or a command spoken to it, which goes no further than it
+    // Whether the current stream is a request or command for the repeater alone
     request_stream: bool,
     command_stream: bool,
 }
@@ -368,8 +373,8 @@ impl RadioTaps {
         }
     }
 
-    // An info request is answered out loud, once whoever sent it has finished transmitting, and a command spoken to the repeater is handed
-    // to voice control. Returns whether the frame was for the repeater alone
+    // Answer info requests out loud, hand commands to voice control, and return
+    // whether the frame was for the repeater alone
     fn observe(&mut self, frame: &Frame) -> bool {
         if let Frame::Header(header) = frame {
             self.request_stream = is_info_request(header);
@@ -422,7 +427,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_info_request_is_answered_aloud_and_goes_no_further() {
+    async fn test_an_info_request_is_answered_aloud_and_goes_no_further() {
         let (mut router, radio) = Router::new();
         let mut link = router.attach("test", Scope::Everyone);
         let (speaker, mut announcements) = mpsc::channel(4);
@@ -440,7 +445,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_call_to_the_node_goes_to_voice_control_and_no_further() {
+    async fn test_a_call_to_the_node_goes_to_voice_control_and_no_further() {
         let (mut router, radio) = Router::new();
         let mut link = router.attach("test", Scope::Everyone);
         let (inputs, mut commands) = mpsc::channel(16);
@@ -454,14 +459,14 @@ mod tests {
         assert!(matches!(commands.recv().await, Some(voice_control::Input::End)));
         assert!(heard_nothing(&mut link).await, "the command leaked to a link");
 
-        // An ordinary transmission right after it still reaches the link, and isn't taken as a command
+        // An ordinary transmission right after still reaches the link, and isn't a command
         transmit(&radio.to_router, "CQCQCQ").await;
         assert!(heard_header(&mut link).await);
         assert!(commands.try_recv().is_err(), "an ordinary transmission was taken for a command");
     }
 
     #[tokio::test]
-    async fn links_hear_the_radio_and_each_other_but_never_themselves() {
+    async fn test_links_hear_the_radio_and_each_other_but_never_themselves() {
         let (mut router, mut radio) = Router::new();
         let mut first = router.attach("first", Scope::Everyone);
         let mut second = router.attach("second", Scope::Everyone);
@@ -476,7 +481,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_local_only_link_is_heard_on_the_radio_alone_and_hears_nothing() {
+    async fn test_a_local_only_link_is_heard_on_the_radio_alone_and_hears_nothing() {
         let (mut router, mut radio) = Router::new();
         let mut link = router.attach("link", Scope::Everyone);
         let mut announcer = router.attach("announcement", Scope::LocalOnly);
@@ -492,7 +497,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_announcement_is_cut_off_when_anyone_else_keys_up() {
+    async fn test_an_announcement_is_cut_off_when_anyone_else_keys_up() {
         let (mut router, mut radio) = Router::new();
         let link = router.attach("link", Scope::Everyone);
         let announcer = router.attach("announcement", Scope::LocalOnly);
@@ -503,7 +508,8 @@ mod tests {
         assert!(heard_header(&mut radio).await);
         link.to_router.send(Frame::Header(header("CQCQCQ"))).await.unwrap();
 
-        // The announcement is ended for the radio, then the conversation comes through, and the rest of the announcement is dropped
+        // The radio hears the announcement end, then the conversation, and nothing more of
+        // the announcement
         let mut heard = Vec::new();
         while heard.len() < 3 {
             match tokio::time::timeout(Duration::from_secs(2), radio.from_router.recv()).await {
@@ -526,7 +532,7 @@ mod tests {
 
     async fn event(events: &mut tokio::sync::broadcast::Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
         loop {
-            let event = tokio::time::timeout(Duration::from_secs(2), events.recv()).await.expect("an event").unwrap();
+            let event = tokio::time::timeout(Duration::from_secs(2), events.recv()).await.expect("An event").unwrap();
             if wanted(&event) {
                 return event;
             }
@@ -534,7 +540,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_station_that_keys_up_is_a_peer_that_lights_up_while_it_talks() {
+    async fn test_a_station_that_keys_up_is_a_peer_that_lights_up_while_it_talks() {
         let (router, radio) = Router::new();
         let shared = Shared::default();
         tokio::spawn(router.run(RadioTaps::default(), shared.clone()));
@@ -561,7 +567,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn slow_data_text_and_positions_reach_the_peer_and_the_event_stream() {
+    async fn test_slow_data_text_and_positions_reach_the_peer_and_the_event_stream() {
         let (mut router, radio) = Router::new();
         let _link = router.attach("link", Scope::Everyone);
         let shared = Shared::default();
@@ -579,14 +585,14 @@ mod tests {
         let Event::SlowData { text, .. } = event(&mut events, |event| matches!(event, Event::SlowData { kind: "text", .. })).await else { unreachable!() };
         assert!(text.starts_with("Hel"), "{text}");
 
-        // The report is also on its way to APRS-IS, and the peer remembers where it is and what it said
+        // The report also goes to APRS-IS, and the peer keeps its position and message
         assert!(gated.recv().await.unwrap().starts_with("N0TEST>API282"));
         let peers = state::read(&shared).peers;
         assert_eq!((peers[0].fix.as_ref().map(|fix| fix.latitude), peers[0].message.as_str()), (Some(45.5), "Hello"));
     }
 
     #[tokio::test]
-    async fn an_rf_transmission_is_measured_and_its_sender_is_acknowledged() {
+    async fn test_an_rf_transmission_is_measured_and_its_sender_is_acknowledged() {
         let (router, radio) = Router::new();
         let shared = Shared::default();
         let mut events = shared.subscribe_events();
@@ -608,7 +614,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_info_request_is_measured_but_not_acknowledged() {
+    async fn test_an_info_request_is_measured_but_not_acknowledged() {
         let (router, radio) = Router::new();
         let (acks, mut requests) = mpsc::channel(4);
         let (speaker, _announcements) = mpsc::channel(4);
@@ -621,7 +627,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn finished_voice_is_reported_for_the_flow_chart_but_announcements_are_not() {
+    async fn test_finished_voice_is_reported_for_the_flow_chart_but_announcements_are_not() {
         let (mut router, radio) = Router::new();
         let link = router.attach("reflector", Scope::Everyone);
         let announcer = router.attach("announcement", Scope::LocalOnly);
@@ -646,7 +652,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_voice_of_real_traffic_is_sent_to_the_meter_but_announcements_are_not() {
+    async fn test_the_voice_of_real_traffic_is_sent_to_the_meter_but_announcements_are_not() {
         let (mut router, radio) = Router::new();
         let announcer = router.attach("announcement", Scope::LocalOnly);
         let (meter, mut measured) = mpsc::channel(64);
@@ -670,7 +676,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_bridge_is_not_listed_as_a_peer_but_still_carries_voice() {
+    async fn test_a_bridge_is_not_listed_as_a_peer_but_still_carries_voice() {
         let (mut router, mut radio) = Router::new();
         let bridge = router.attach_bridge("bridge");
         let shared = Shared::default();
@@ -682,13 +688,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_link_that_stops_listening_does_not_hold_up_the_others() {
+    async fn test_a_link_that_stops_listening_does_not_hold_up_the_others() {
         let (mut router, radio) = Router::new();
         let _stalled = router.attach("stalled", Scope::Everyone);
         let mut listening = router.attach("listening", Scope::Everyone);
         tokio::spawn(router.run(RadioTaps::default(), Shared::default()));
 
-        // Far more voice than the stalled link has room for, which the other link still hears all of
+        // Send more voice than the stalled link has room for, which the other still hears
         let frames: Vec<Frame> = (0..PORT_DEPTH * 2).map(|_| Frame::Voice { sequence: 0, ambe: [1; 9], slow_data: [2; 3] }).collect();
         tokio::spawn(async move { rf_transmission(&radio, frames).await });
         let mut voice = 0;
@@ -704,7 +710,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_transmission_that_goes_quiet_is_ended_for_everyone_it_reached() {
+    async fn test_a_transmission_that_goes_quiet_is_ended_for_everyone_it_reached() {
         let (mut router, radio) = Router::new();
         let mut link = router.attach("link", Scope::Everyone);
         tokio::spawn(router.run(RadioTaps::default(), Shared::default()));
@@ -724,7 +730,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn whoever_keys_up_first_holds_the_channel() {
+    async fn test_whoever_keys_up_first_holds_the_channel() {
         let (mut router, mut radio) = Router::new();
         let first = router.attach("first", Scope::Everyone);
         let second = router.attach("second", Scope::Everyone);

@@ -13,9 +13,10 @@ done
 printf 'listener 1883 127.0.0.1\nallow_anonymous true\n' > /tmp/mosquitto.conf
 mosquitto -d -c /tmp/mosquitto.conf
 
-# The gateway only takes a repeater address that's short enough to be an IP address
+# The gateway only takes a repeater address as short as an IP address
 REPEATER_ADDRESS=$(getent ahostsv4 "$REPEATER_ADDRESS" | awk 'NR==1 {print $1}')
 export REPEATER_ADDRESS
 
+# Fill in the config, and start the gateway
 envsubst < /etc/DStarGateway.ini.template > /etc/DStarGateway.ini
 exec dstargateway /etc/DStarGateway.ini

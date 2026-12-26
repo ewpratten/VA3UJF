@@ -16,7 +16,7 @@ const PEER_LIMIT: usize = 200;
 const EVENT_BACKLOG: usize = 256;
 
 /// One party reachable through a link, such as a node linked into AllStar
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PeerStatus {
     /// Node number or callsign identifying the peer
     pub id: String,
@@ -34,7 +34,7 @@ pub struct PeerStatus {
 }
 
 /// Status of one link, as shown on the web UI
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LinkStatus {
     /// Name the link is known by
     pub name: &'static str,
@@ -55,7 +55,7 @@ pub struct LinkStatus {
 }
 
 /// Whether one AMBEserver connection is up
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct VocoderStatus {
     /// Name of the bridge using the vocoder
     pub name: &'static str,
@@ -64,7 +64,7 @@ pub struct VocoderStatus {
 }
 
 /// One transmission, current or finished
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Transmission {
     /// Kind of link or `rf` the transmission came from
     pub source: &'static str,
@@ -81,7 +81,7 @@ pub struct Transmission {
 }
 
 /// A station that's been heard
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Peer {
     /// Callsign the station was heard as
     pub callsign: String,
@@ -116,7 +116,7 @@ pub struct Peer {
 }
 
 /// A scheduled AllStar job and when it runs next
-#[derive(Clone, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ScheduledRun {
     /// Name of the scheduled job
     pub name: String,
@@ -125,7 +125,7 @@ pub struct ScheduledRun {
 }
 
 /// AllStar management details shown on the web UI
-#[derive(Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct AllstarStatus {
     /// This node's AllStar node number
     pub node: u32,
@@ -139,7 +139,7 @@ pub struct AllstarStatus {
 }
 
 /// EchoLink management details shown on the web UI
-#[derive(Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct EcholinkStatus {
     /// This node's EchoLink callsign
     pub callsign: String,
@@ -151,7 +151,7 @@ pub struct EcholinkStatus {
 }
 
 /// Everything the web UI shows about the hotspot
-#[derive(Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Snapshot {
     /// Whether the modem is open and answering
     pub modem_connected: bool,
@@ -184,9 +184,10 @@ pub struct Snapshot {
 }
 
 /// The snapshot has one writer at a time, and anything that needs to react to a change can subscribe to it. Events are for what's happening right now, and are gone once they've been seen
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Shared(Arc<Inner>);
 
+#[derive(Debug)]
 struct Inner {
     snapshot: watch::Sender<Snapshot>,
     events: broadcast::Sender<Event>,
@@ -232,7 +233,7 @@ pub fn read(shared: &Shared) -> Snapshot {
     shared.0.snapshot.borrow().clone()
 }
 
-// Room for one more peer, dropping the one that's been quiet longest if the list is full
+// Make room for one more peer, dropping the one that's been quiet longest
 fn make_room_for_peer(snapshot: &mut Snapshot) {
     if snapshot.peers.len() >= PEER_LIMIT
         && let Some(oldest) = snapshot.peers.iter().enumerate().filter(|(_, peer)| !peer.talking).min_by_key(|(_, peer)| peer.last_heard).map(|(index, _)| index)
@@ -252,11 +253,11 @@ pub fn peer_keyed_up(snapshot: &mut Snapshot, callsign: &str, via: &'static str)
         make_room_for_peer(snapshot);
         snapshot.peers.push(new_peer(callsign, via, None));
     }
-    let peer = snapshot.peers.iter_mut().find(|peer| peer.callsign == callsign).expect("the peer was just added");
+    let peer = snapshot.peers.iter_mut().find(|peer| peer.callsign == callsign).expect("The peer was just added");
     (peer.via, peer.talking, peer.last_heard, peer.transmissions, peer.message) = (via, true, now, peer.transmissions + 1, String::new());
 }
 
-// Keep a transmission in the history for the traffic chart, for as long as the chart looks back
+// Keep a transmission for the traffic chart, for as long as the chart looks back
 fn record_traffic(snapshot: &mut Snapshot, transmission: &Transmission) {
     snapshot.history.push(transmission.clone());
     let oldest = unix_now().saturating_sub(TRAFFIC_WINDOW_SECONDS);
@@ -364,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn peers_reached_through_a_link_follow_what_the_link_reports() {
+    fn test_peers_reached_through_a_link_follow_what_the_link_reports() {
         let mut snapshot = Snapshot::default();
         sync_link_peers(&mut snapshot, "allstar", &[status("54321", true, false)]);
         assert_eq!((snapshot.peers.len(), snapshot.peers[0].linked, snapshot.peers[0].talking), (1, Some(true), false));
@@ -376,7 +377,7 @@ mod tests {
         let finished = sync_link_peers(&mut snapshot, "allstar", &[status("54321", true, false)]);
         assert_eq!((snapshot.peers[0].talking, snapshot.peers[0].transmissions), (false, 1));
 
-        // The transmission is reported on its own, and kept for the traffic chart, as coming from that node
+        // The transmission is reported and kept for the traffic chart, as from that node
         assert_eq!(finished.iter().map(|transmission| (transmission.source, transmission.callsign.as_str())).collect::<Vec<_>>(), [("allstar", "54321")]);
         assert_eq!(snapshot.history.len(), 1);
 
@@ -386,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn stations_heard_directly_are_left_alone_by_a_links_sync() {
+    fn test_stations_heard_directly_are_left_alone_by_a_links_sync() {
         let mut snapshot = Snapshot::default();
         peer_keyed_up(&mut snapshot, "N0TEST/ID51", "rf");
         sync_link_peers(&mut snapshot, "allstar", &[]);

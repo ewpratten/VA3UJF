@@ -1,4 +1,4 @@
-// What differs between the reflector protocols, so the link itself doesn't have to know which one it's speaking
+// What differs between the reflector protocols, kept apart from the link itself
 
 use crate::config::Protocol;
 use crate::dstar::Header;
@@ -31,7 +31,7 @@ pub struct Voice {
 }
 
 /// Where a stream being sent to the reflector has got to
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Transmit {
     /// Stream identifier
     pub id: u16,
@@ -50,10 +50,10 @@ pub trait ReflectorProtocol: Send + Sync {
     fn connect_packet(&self, endpoint: &Endpoint, unlink: bool) -> Vec<u8>;
     fn poll_packet(&self, endpoint: &Endpoint) -> Vec<u8>;
 
-    // Whether a packet is a keepalive from the reflector, and if so, whether it wants one back
+    // Whether a packet is a keepalive, and if so, whether the reflector wants one back
     fn keepalive(&self, packet: &[u8]) -> Option<bool>;
 
-    // What announces a new stream. Some protocols don't, since every frame of voice says so
+    // What announces a new stream, if the protocol doesn't do so in every voice frame
     fn header_packets(&self, transmit: &Transmit) -> Vec<Vec<u8>>;
     fn voice_packet(&self, transmit: &Transmit, sequence: u8, ambe: [u8; 9], slow_data: [u8; 3]) -> Vec<u8>;
     fn decode_voice(&self, packet: &[u8]) -> Option<Voice>;

@@ -1,4 +1,4 @@
-// An M17 client implemented natively: links to one reflector at a time, vocoding its Codec 2 voice to and from D-STAR
+// A native M17 client, vocoding one reflector's Codec 2 voice to and from D-STAR
 
 mod node;
 mod protocol;
@@ -25,7 +25,7 @@ pub enum Command {
 }
 
 /// Cloneable handle for sending commands to the running node
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
 }
@@ -82,7 +82,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn reflector_names_are_checked() {
+    async fn test_reflector_names_are_checked() {
         let (commands, _receiver) = mpsc::channel(4);
         let handle = Handle { commands };
         assert!(handle.link("M17-USA", 'C').await.is_ok());

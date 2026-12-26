@@ -1,4 +1,4 @@
-// DCS: every frame of voice carries the whole header, and the reflector is named in each keepalive
+// DCS, where voice frames have the whole header and keepalives name the reflector
 
 use super::packets::{ConnectPacket, DcsLinkPacket, DcsPoll, DcsUnlinkPacket, DcsVoicePacket, DextraPoll};
 use super::protocol::{Endpoint, ReflectorProtocol, Transmit, Voice};
@@ -46,7 +46,7 @@ impl ReflectorProtocol for Dcs {
     }
 
     fn voice_packet(&self, transmit: &Transmit, sequence: u8, ambe: [u8; 9], slow_data: [u8; 3]) -> Vec<u8> {
-        DcsVoicePacket::new(transmit.header.expect("voice is only sent inside a transmission"), transmit.id, sequence, ambe, slow_data, transmit.count).as_bytes().to_vec()
+        DcsVoicePacket::new(transmit.header.expect("Voice is only sent inside a transmission"), transmit.id, sequence, ambe, slow_data, transmit.count).as_bytes().to_vec()
     }
 
     fn decode_voice(&self, packet: &[u8]) -> Option<Voice> {

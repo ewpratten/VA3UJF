@@ -1,4 +1,4 @@
-// Finds nodes on the AllStar network, from configured addresses or the DNS records AllStarLink publishes for registered nodes
+// Finds AllStar nodes, from configured addresses or AllStarLink's DNS records
 
 use anyhow::{bail, Context};
 use hickory_resolver::proto::rr::RData;
@@ -52,7 +52,7 @@ impl Directory {
         Ok(addresses)
     }
 
-    // AllStarLink publishes an SRV record per registered node, pointing at a name that resolves to its address
+    // AllStarLink publishes an SRV record for each registered node
     async fn lookup_dns(&self, node: &str) -> anyhow::Result<Vec<SocketAddr>> {
         let name = format!("_iax._udp.{node}.{}.", self.domain);
         let answers = self.resolver.srv_lookup(name.as_str()).await.with_context(|| format!("node {node} isn't in DNS"))?;
@@ -76,7 +76,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn node_numbers_are_short_digit_strings() {
+    fn test_node_numbers_are_short_digit_strings() {
         assert!(is_node_number("54207"));
         assert!(is_node_number("1999"));
         assert!(!is_node_number(""));
@@ -85,7 +85,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn configured_nodes_skip_dns() {
+    async fn test_configured_nodes_skip_dns() {
         let configured = HashMap::from([("1999".to_string(), "127.0.0.1:4570".to_string())]);
         let directory = Directory::new("nodes.invalid", &configured).unwrap();
         assert_eq!(directory.lookup("1999").await.unwrap(), vec!["127.0.0.1:4570".parse::<SocketAddr>().unwrap()]);

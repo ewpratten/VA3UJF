@@ -1,4 +1,4 @@
-// The node's presence on the AllStarLink network: registration, so other nodes can find it, and the stats posts that show its links
+// Registers the node with AllStarLink so others can find it, and posts its stats
 
 use crate::config::{Registration, Statpost};
 use crate::state::{self, Shared, Snapshot};
@@ -15,12 +15,12 @@ fn client() -> anyhow::Result<reqwest::Client> {
     Ok(reqwest::Client::builder().timeout(REQUEST_TIMEOUT).build()?)
 }
 
-// What the registration server needs to know: the node, its password, and the port other nodes should call
+// The node, its password, and the port that other nodes should call
 fn registration_request(node: u32, iax_port: u16, password: &str) -> Value {
     json!({ "port": iax_port, "data": { "nodes": { node.to_string(): { "node": node.to_string(), "passwd": password, "remote": 0 } } } })
 }
 
-// The server answers with the address it saw us at, and a message that says whether it took
+// The reply has the address the server saw, and a message saying if it worked
 fn registration_accepted(response: &Value) -> bool {
     response.get("data").is_some_and(|data| data.to_string().contains("successfully registered"))
 }
@@ -68,7 +68,8 @@ pub async fn register(node: u32, iax_port: u16, registration: Registration, shar
     }
 }
 
-// Links as AllStarLink lists them, each one mode letter and a node: T for transceive, R for monitor, C while connecting. Links with a single target, like reflectors, ride along as T entries
+// Links as a mode letter and a node: T for transceive, R for monitor, C while
+// connecting, with links to a single target, like reflectors, as T entries
 fn nodes_field(snapshot: &Snapshot) -> String {
     let mut nodes: Vec<String> = Vec::new();
     for link in &snapshot.links {
@@ -159,20 +160,20 @@ mod tests {
     }
 
     #[test]
-    fn registration_request_matches_what_app_rpt_sends() {
+    fn test_registration_request_matches_what_app_rpt_sends() {
         let request = registration_request(12345, 4569, "secret");
         assert_eq!(request, json!({ "port": 4569, "data": { "nodes": { "12345": { "node": "12345", "passwd": "secret", "remote": 0 } } } }));
     }
 
     #[test]
-    fn registration_is_accepted_on_the_servers_say_so() {
+    fn test_registration_is_accepted_on_the_servers_say_so() {
         assert!(registration_accepted(&json!({ "ipaddr": "192.0.2.1", "port": 4569, "refresh": 120, "data": "Node 12345 successfully registered" })));
         assert!(!registration_accepted(&json!({ "data": "bad password" })));
         assert!(!registration_accepted(&json!({})));
     }
 
     #[test]
-    fn stats_list_links_with_their_modes_and_the_reflector() {
+    fn test_stats_list_links_with_their_modes_and_the_reflector() {
         let allstar = LinkStatus { peers: vec![peer("2000", "transceive", true), peer("2001", "monitor", true), peer("2002", "transceive", false)], ..LinkStatus::new("allstar", "allstar") };
         let reflector = LinkStatus { target: Some("DCS999 A".to_string()), connected: true, ..LinkStatus::new("reflector", "reflector") };
         let snapshot = Snapshot { links: vec![allstar, reflector], ..Default::default() };

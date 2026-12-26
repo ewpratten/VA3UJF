@@ -4,6 +4,8 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+// NOTE: These settings contain passwords
+// ewplint: off rust
 /// Everything in the station's TOML configuration file
 #[derive(Deserialize, Clone)]
 pub struct Config {
@@ -35,9 +37,10 @@ pub struct Config {
     /// Reflector and module linked at startup, written as `NAME M`
     pub startup_reflector: Option<String>,
 }
+// ewplint: on rust
 
 /// The station's identity on air and on APRS
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Station {
     /// Callsign the hotspot transmits and logs in as
     pub callsign: String,
@@ -52,7 +55,7 @@ pub struct Station {
 }
 
 /// Serial MMDVM modem settings
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Modem {
     /// Serial device the modem is attached to
     pub port: String,
@@ -86,7 +89,7 @@ pub struct Modem {
 }
 
 /// APRS-IS connection used for beacons and gating D-PRS reports
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Aprs {
     /// APRS-IS server, as `host:port`
     pub server: String,
@@ -95,6 +98,8 @@ pub struct Aprs {
     pub beacon_minutes: u64,
 }
 
+// NOTE: These settings contain a password
+// ewplint: off rust
 /// An AllStar node whose radio is the hotspot, linking to other nodes over IAX2 and vocoding through an AMBEserver
 #[derive(Deserialize, Clone)]
 pub struct Allstar {
@@ -135,6 +140,7 @@ pub struct Allstar {
     #[serde(default)]
     pub tx_gain_db: f32,
 }
+// ewplint: on rust
 
 /// An EchoLink node whose radio is the hotspot, linking to EchoLink stations and conferences and vocoding through an AMBEserver
 #[derive(Deserialize, Clone)]
@@ -181,7 +187,7 @@ pub struct Echolink {
 }
 
 /// A client of one M17 reflector at a time, vocoding its Codec 2 voice to and from D-STAR through an AMBEserver
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct M17 {
     /// AMBEserver address used to vocode between D-STAR and Codec 2
     pub ambeserver: String,
@@ -209,7 +215,7 @@ pub struct M17 {
 }
 
 /// Spoken announcements, made by a Piper voice running inside this program and vocoded through an AMBEserver
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Speech {
     /// AMBEserver address announcements are vocoded through
     ///
@@ -259,7 +265,7 @@ pub struct VoiceControl {
 }
 
 /// Answers an RF user who has finished transmitting with a short transmission of its own: an ACK, and how well they were heard
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Ack {
     /// Pause after the user unkeys before the acknowledgement is sent, in milliseconds
     #[serde(default = "default_ack_delay_ms")]
@@ -280,7 +286,7 @@ pub struct Registration {
 }
 
 /// Posts the node's links to AllStarLink's stats
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Statpost {
     /// Stats endpoint
     #[serde(default = "default_statpost_url")]
@@ -291,7 +297,7 @@ pub struct Statpost {
 }
 
 /// Links or unlinks AllStar nodes at cron times in the host's timezone, running its actions in order
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct ScheduleEntry {
     /// Name the job is logged and shown under
     pub name: String,
@@ -302,7 +308,7 @@ pub struct ScheduleEntry {
 }
 
 /// Exactly one of link or unlink. Unlink takes "all" to drop everything
-#[derive(Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Action {
     /// Node to link to
@@ -326,7 +332,7 @@ pub enum Protocol {
 }
 
 /// A D-STAR reflector the hotspot can link to
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Reflector {
     /// Reflector name, such as `DCS405`
     pub name: String,
@@ -339,7 +345,7 @@ pub struct Reflector {
 }
 
 /// Pulls the published reflector list, which the configured reflectors then override
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Hosts {
     /// URL of the DStarGateway host list
     #[serde(default = "default_hosts_url")]
@@ -410,25 +416,25 @@ impl Config {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn speech_without_an_ambeserver_is_refused() {
+    fn test_speech_without_an_ambeserver_is_refused() {
         let path = std::env::temp_dir().join(format!("va3ujf-speech-only-{}.toml", std::process::id()));
         std::fs::write(&path, "[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0\n[modem]\nport = \"/dev/null\"\n[speech]\n").unwrap();
-        let error = super::Config::load(&path).err().expect("speech alone to be refused");
+        let error = super::Config::load(&path).err().expect("Speech alone to be refused");
         std::fs::remove_file(&path).ok();
         assert!(format!("{error:#}").contains("[allstar]"), "{error:#}");
     }
 
     #[test]
-    fn a_zero_beacon_interval_is_refused() {
+    fn test_a_zero_beacon_interval_is_refused() {
         let path = std::env::temp_dir().join(format!("va3ujf-zero-beacon-{}.toml", std::process::id()));
         std::fs::write(&path, "[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0\n[modem]\nport = \"/dev/null\"\n[aprs]\nserver = \"rotate.aprs2.net:14580\"\nbeacon_minutes = 0\n").unwrap();
-        let error = super::Config::load(&path).err().expect("a zero beacon interval to be refused");
+        let error = super::Config::load(&path).err().expect("A zero beacon interval to be refused");
         std::fs::remove_file(&path).ok();
         assert!(format!("{error:#}").contains("beacon_minutes"), "{error:#}");
     }
 
     #[test]
-    fn speech_can_bring_its_own_ambeserver() {
+    fn test_speech_can_bring_its_own_ambeserver() {
         let path = std::env::temp_dir().join(format!("va3ujf-speech-own-{}.toml", std::process::id()));
         std::fs::write(&path, "[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0\n[modem]\nport = \"/dev/null\"\n[speech]\nambeserver = \"127.0.0.1:2460\"\n").unwrap();
         let loaded = super::Config::load(&path);
@@ -437,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn voice_control_needs_operators_and_speech() {
+    fn test_voice_control_needs_operators_and_speech() {
         let load = |extra: &str| {
             let path = std::env::temp_dir().join(format!("va3ujf-voice-control-{}-{}.toml", std::process::id(), extra.len()));
             std::fs::write(&path, format!("[station]\ncallsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0\n[modem]\nport = \"/dev/null\"\n[speech]\nambeserver = \"127.0.0.1:2460\"\n{extra}")).unwrap();
@@ -451,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn example_config_parses_and_validates() {
+    fn test_example_config_parses_and_validates() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("example.toml");
         let config = super::Config::load(&path).unwrap();
         assert_eq!(config.reflectors.len(), 1);

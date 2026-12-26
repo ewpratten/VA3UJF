@@ -217,7 +217,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn packets_have_the_sizes_the_reflectors_expect() {
+    fn test_packets_have_the_sizes_the_reflectors_expect() {
         assert_eq!(size_of::<ConnectPacket>(), 11);
         assert_eq!(size_of::<DcsUnlinkPacket>(), 19);
         assert_eq!(size_of::<DcsLinkPacket>(), 519);
@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn dsvt_voice_lays_out_the_stream_id_and_sequence() {
+    fn test_dsvt_voice_lays_out_the_stream_id_and_sequence() {
         let packet = DsvtVoicePacket::new(0x1234, 0x41, [1; 9], [2; 3]);
         let bytes = packet.as_bytes();
         assert_eq!(&bytes[..12], b"DSVT\x20\x00\x00\x00\x20\x00\x00\x00");
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn dcs_voice_round_trips() {
+    fn test_dcs_voice_round_trips() {
         let header = Header { flags: [0; 3], repeater_2: pad("DCS405 A"), repeater_1: pad("VA3UJF B"), your_call: pad("CQCQCQ"), my_call: pad("VA3UJF"), my_suffix: pad("") };
         let packet = DcsVoicePacket::new(header, 7, 3, [9; 9], [8; 3], 0x010203);
         let bytes = packet.as_bytes();

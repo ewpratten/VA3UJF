@@ -17,7 +17,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn samples_survive_a_round_trip_to_within_the_companding_error() {
+    fn test_samples_survive_a_round_trip_to_within_the_companding_error() {
         let samples = [0, 100, -100, 8000, -8000, 30000];
         for (sent, heard) in samples.iter().zip(decode(&encode(&samples))) {
             assert!((*sent as i32 - heard as i32).abs() <= (*sent as i32).abs() / 16 + 8, "{sent} came back as {heard}");

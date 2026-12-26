@@ -1,4 +1,4 @@
-// The node itself: a client of one M17 reflector at a time, and the Codec 2 voice between that reflector and the hotspot's audio
+// The node itself: a client of one M17 reflector at a time, and its Codec 2 voice
 
 use super::protocol::{self, Control, StreamPacket, DEFAULT_PORT, LAST_FRAME_FLAG};
 use super::{Command, LINK_KIND, LINK_NAME};
@@ -22,7 +22,7 @@ use zerocopy::IntoBytes;
 const TICK: Duration = Duration::from_millis(20);
 const CONNECT_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 
-// Reflectors ping every few seconds, so a link that has gone this long without a word is dead
+// Reflectors ping every few seconds, so a link this quiet is dead
 const LINK_TIMEOUT: Duration = Duration::from_secs(30);
 
 // A reflector that won't answer is looked up again this often, in case it moved
@@ -64,14 +64,14 @@ struct Resolved {
     address: anyhow::Result<SocketAddr>,
 }
 
-// The stream being heard from the reflector, of which only one is passed on at a time
+// The one stream from the reflector that's being passed on
 struct Heard {
     stream_id: u16,
     frame_number: u16,
     last_heard: Instant,
 }
 
-// The stream being sent to the reflector, with the Codec 2 frames waiting for a partner to fill a packet
+// The stream to the reflector, with Codec 2 frames waiting to fill a packet
 struct Sending {
     stream_id: u16,
     frame_number: u16,
@@ -92,7 +92,7 @@ struct Node {
     heard: Option<Heard>,
     sending: Option<Sending>,
 
-    // The last stream that ended with its last frame, whose stragglers are dropped for a while
+    // The last stream that ended properly, whose stragglers are dropped for a while
     finished_stream: Option<(u16, Instant)>,
 
     // Audio from the reflector, played out at the pace it was spoken
@@ -108,7 +108,7 @@ fn encode_frame(encoder: &mut Codec2, samples: &[i16]) -> [u8; CODEC_FRAME_BYTES
     frame
 }
 
-// Whether a frame number is newer than the last one heard, allowing for wrapping and lost packets
+// Whether a frame number is newer than the last, allowing for wrapping and loss
 fn comes_after(previous: u16, frame_number: u16) -> bool {
     let distance = frame_number.wrapping_sub(previous) & !LAST_FRAME_FLAG;
     distance != 0 && distance < LAST_FRAME_FLAG / 2
@@ -222,11 +222,13 @@ impl Node {
     }
 
     fn receive_voice(&mut self, stream: StreamPacket) {
+        // Read the stream's ID and frame number
         let now = Instant::now();
         let stream_id = stream.stream_id.get();
         let frame_number = stream.frame_number.get() & !LAST_FRAME_FLAG;
 
-        // Whoever is already talking keeps the channel, the hotspot's own transmission comes first, and a finished stream stays finished
+        // Drop voice while we're sending, from any stream but the current one, or from a
+        // stream that has finished
         let finished = self.finished_stream.is_some_and(|(finished_id, ended)| finished_id == stream_id && now.duration_since(ended) <= STREAM_TIMEOUT);
         if self.sending.is_some() || finished || self.heard.as_ref().is_some_and(|heard| heard.stream_id != stream_id) {
             return;
@@ -261,7 +263,7 @@ impl Node {
                 let frame = encode_frame(&mut self.encoder, &samples);
                 let sending = self.sending.get_or_insert_with(|| {
                     let mut stream_id = [0; 2];
-                    getrandom::fill(&mut stream_id).expect("the system has no source of randomness");
+                    getrandom::fill(&mut stream_id).expect("The system has no source of randomness");
                     log::info!("D-STAR -> M17: start of transmission");
                     Sending { stream_id: u16::from_be_bytes(stream_id) | 1, frame_number: 0, last_audio: Instant::now(), pending: Vec::new() }
                 });
@@ -294,7 +296,7 @@ impl Node {
         while sending.pending.len() < FRAMES_PER_PACKET {
             sending.pending.push(encode_frame(&mut self.encoder, &[0; SAMPLES_PER_FRAME]));
         }
-        let payload: [u8; CODEC_FRAME_BYTES * FRAMES_PER_PACKET] = sending.pending.concat().try_into().expect("two frames fill a packet");
+        let payload: [u8; CODEC_FRAME_BYTES * FRAMES_PER_PACKET] = sending.pending.concat().try_into().expect("Two frames fill a packet");
         sending.pending.clear();
         let frame_number = if last { sending.frame_number | LAST_FRAME_FLAG } else { sending.frame_number };
         let packet = StreamPacket::voice(sending.stream_id, &self.callsign, frame_number, payload);
@@ -310,7 +312,7 @@ impl Node {
     async fn housekeeping(&mut self) {
         let now = Instant::now();
 
-        // A stream that stops without its last frame is over all the same, in either direction
+        // End streams that stopped without a last frame, in either direction
         if self.heard.as_ref().is_some_and(|heard| now.duration_since(heard.last_heard) > STREAM_TIMEOUT) {
             self.heard = None;
         }
@@ -319,7 +321,8 @@ impl Node {
             self.end_sending().await;
         }
 
-        // Play the reflector's audio out a frame at a time, then say it's over, without ever waiting on the bridge
+        // Play the reflector's audio out a frame at a time and then end it, without ever
+        // waiting on the bridge
         let keyed = self.heard.is_some();
         if let Some(samples) = self.playout.next(keyed) {
             let _ = self.to_bridge.try_send(Audio::Voice(samples));
@@ -376,6 +379,7 @@ impl Node {
 
 /// Run the node, taking commands and audio from the bridge, and handing back the audio the reflector sends
 pub async fn run(m17: M17, station: Station, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
+    // Set up the node
     let socket = Arc::new(UdpSocket::bind("0.0.0.0:0").await?);
     let (resolved, mut resolved_receiver) = mpsc::channel(4);
     let mut node = Node {
@@ -405,6 +409,7 @@ pub async fn run(m17: M17, station: Station, shared: Shared, speaker: Option<Spe
         }
     }
 
+    // Handle packets, audio, commands and timers as they arrive
     let mut tick = interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut buffer = vec![0u8; 2048];
@@ -454,7 +459,7 @@ mod tests {
         async fn expect(&mut self, magic: &[u8]) -> Vec<u8> {
             let mut buffer = [0u8; 2048];
             loop {
-                let (length, from) = tokio::time::timeout(Duration::from_secs(3), self.socket.recv_from(&mut buffer)).await.expect("the node never sent a packet").unwrap();
+                let (length, from) = tokio::time::timeout(Duration::from_secs(3), self.socket.recv_from(&mut buffer)).await.expect("The node never sent a packet").unwrap();
                 self.node_address = Some(from);
                 if buffer[..length].starts_with(magic) {
                     return buffer[..length].to_vec();
@@ -494,14 +499,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_node_dials_the_startup_reflector_and_answers_pings() {
+    async fn test_the_node_dials_the_startup_reflector_and_answers_pings() {
         let mut fixture = linked().await;
         fixture.reflector.say(&[&b"PING"[..], &protocol::encode_address("M17-TST")].concat()).await;
         assert_eq!(fixture.reflector.expect(b"PONG").await, protocol::pong_packet("N0CALL"));
     }
 
     #[tokio::test]
-    async fn a_reflector_stream_comes_out_as_audio() {
+    async fn test_a_reflector_stream_comes_out_as_audio() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for frame_number in [0, 1, 2 | LAST_FRAME_FLAG] {
@@ -522,7 +527,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn audio_goes_out_as_a_stream_that_ends_with_the_last_frame_flag() {
+    async fn test_audio_goes_out_as_a_stream_that_ends_with_the_last_frame_flag() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for _ in 0..5 {
@@ -531,7 +536,7 @@ mod tests {
         fixture.to_node.send(Audio::End).await.unwrap();
         let mut frame_numbers = Vec::new();
         while !frame_numbers.last().is_some_and(|number| number & LAST_FRAME_FLAG != 0) {
-            let packet = StreamPacket::parse(&fixture.reflector.expect(b"M17 ").await).expect("a stream packet");
+            let packet = StreamPacket::parse(&fixture.reflector.expect(b"M17 ").await).expect("A stream packet");
             assert_eq!(protocol::decode_address(packet.source), "N0CALL");
             frame_numbers.push(packet.frame_number.get());
         }
@@ -550,7 +555,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn repeated_and_late_packets_are_dropped() {
+    async fn test_repeated_and_late_packets_are_dropped() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for frame_number in [0, 1, 1, 0, 2 | LAST_FRAME_FLAG, 1] {
@@ -561,7 +566,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn encrypted_streams_are_not_played() {
+    async fn test_encrypted_streams_are_not_played() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         let mut packet = StreamPacket::voice(0x42, "W1AW", LAST_FRAME_FLAG, [0; 16]).as_bytes().to_vec();
@@ -571,7 +576,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_transmission_that_never_ends_is_closed_after_a_while() {
+    async fn test_a_transmission_that_never_ends_is_closed_after_a_while() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for _ in 0..3 {
@@ -579,13 +584,13 @@ mod tests {
         }
         let mut frame_numbers = Vec::new();
         while !frame_numbers.last().is_some_and(|number| number & LAST_FRAME_FLAG != 0) {
-            frame_numbers.push(StreamPacket::parse(&fixture.reflector.expect(b"M17 ").await).expect("a stream packet").frame_number.get());
+            frame_numbers.push(StreamPacket::parse(&fixture.reflector.expect(b"M17 ").await).expect("A stream packet").frame_number.get());
         }
         assert_eq!(frame_numbers, vec![0, 1 | LAST_FRAME_FLAG]);
     }
 
     #[tokio::test]
-    async fn a_transmission_cut_off_by_relinking_is_not_finished_on_the_new_reflector() {
+    async fn test_a_transmission_cut_off_by_relinking_is_not_finished_on_the_new_reflector() {
         let mut fixture = linked().await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for _ in 0..3 {
@@ -603,14 +608,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unlinking_says_goodbye() {
+    async fn test_unlinking_says_goodbye() {
         let mut fixture = linked().await;
         fixture.commands.send(Command::Unlink).await.unwrap();
         assert_eq!(fixture.reflector.expect(b"DISC").await, protocol::disconnect_packet("N0CALL"));
     }
 
     #[tokio::test]
-    async fn a_refused_link_is_not_dialed_again() {
+    async fn test_a_refused_link_is_not_dialed_again() {
         let mut fixture = start().await;
         fixture.reflector.expect(b"CONN").await;
         fixture.reflector.say(b"NACK").await;

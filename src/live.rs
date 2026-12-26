@@ -1,4 +1,5 @@
-// Things that happen too fast, or matter too briefly, to keep in the status snapshot. These are streamed to the web UI as they occur
+// Things too fast or too brief to keep in the status snapshot, streamed to the web
+// UI as they occur
 
 use serde::Serialize;
 
@@ -6,10 +7,11 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    // How strongly the radio is hearing whoever is transmitting. The dBm needs the modem's RSSI calibration
+    // Signal strength of the transmission, in dBm if the modem's RSSI is calibrated
     Signal { raw: u16, dbm: Option<f32> },
 
-    // How loud the voice being heard is, as dB below the loudest a sample can be. These come a few times a second while someone talks
+    // Loudness of the voice being heard, in dB below the loudest possible sample, sent
+    // a few times a second
     Level { source: &'static str, callsign: String, dbfs: f32 },
 
     // A piece of the slow data sent along with someone's voice

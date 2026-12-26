@@ -1,4 +1,4 @@
-// Audio codecs that any link can use to talk to the router, which only carries D-STAR voice
+// Audio codecs for links to use with the router, which only carries D-STAR voice
 
 pub mod ambe;
 pub mod fec;
@@ -29,7 +29,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unity_gain_leaves_samples_alone() {
+    fn test_unity_gain_leaves_samples_alone() {
         assert_eq!(apply_gain([1, -2, 32767, -32768].into_iter(), decibels_to_gain(0.0)), vec![1, -2, 32767, -32768]);
     }
 }

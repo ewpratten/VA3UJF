@@ -1,4 +1,4 @@
-// Answers an RF user who has finished transmitting, with a short transmission that says ACK and how well they were heard
+// Answers an RF user with a short transmission saying how well they were heard
 
 use crate::config::{Ack, Station};
 use crate::dstar::{build_slow_data_blocks, pad, Frame, Header, SILENT_AMBE};
@@ -23,7 +23,7 @@ pub struct AckRequest {
     pub dbm: Option<f32>,
 }
 
-// What the radio shows: "ACK BER 0.3% -87dBm", cut to the 20 characters it has room for
+// What the radio shows, such as "ACK BER 0.3% -87dBm", cut to its 20 characters
 fn ack_text(request: &AckRequest) -> String {
     match request.dbm {
         Some(dbm) => format!("ACK BER {:.1}% {dbm:.0}dBm", request.ber_percent),
@@ -51,7 +51,7 @@ async fn transmit(port: &Port, station: &Station, request: &AckRequest) {
 
 async fn run(ack: Ack, station: Station, port: Port, mut requests: mpsc::Receiver<AckRequest>) {
     while let Some(mut request) = requests.recv().await {
-        // Give the user a moment to let go of the PTT, and only answer the last of anything that piles up
+        // Let the user release the PTT, then answer only the latest request
         sleep(Duration::from_millis(ack.delay_ms)).await;
         while let Ok(newer) = requests.try_recv() {
             request = newer;
@@ -79,14 +79,14 @@ mod tests {
     }
 
     #[test]
-    fn the_text_fits_the_radios_display() {
+    fn test_the_text_fits_the_radios_display() {
         assert_eq!(ack_text(&AckRequest { your_call: [b' '; 8], ber_percent: 0.34, dbm: Some(-87.4) }), "ACK BER 0.3% -87dBm");
         assert_eq!(ack_text(&AckRequest { your_call: [b' '; 8], ber_percent: 12.0, dbm: None }), "ACK BER 12.0%");
         assert!(ack_text(&AckRequest { your_call: [b' '; 8], ber_percent: 100.0, dbm: Some(-120.0) }).len() <= 22);
     }
 
     #[tokio::test]
-    async fn the_user_is_answered_on_the_local_radio_with_text_in_the_slow_data() {
+    async fn test_the_user_is_answered_on_the_local_radio_with_text_in_the_slow_data() {
         let (mut router, mut radio) = Router::new();
         let mut link = router.attach("test", Scope::Everyone);
         let requests = start(Ack { delay_ms: 10 }, station(), &mut router);

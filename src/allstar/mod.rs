@@ -1,4 +1,4 @@
-// An AllStar node implemented natively: IAX2 links to other nodes, registration with AllStarLink, and the link schedule
+// A native AllStar node, with IAX2 links, AllStarLink registration and a schedule
 
 pub mod mixer;
 #[cfg(test)]
@@ -42,7 +42,7 @@ pub enum Command {
 }
 
 /// Cloneable handle for sending commands to the running node
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
 }
@@ -55,11 +55,13 @@ pub fn channel() -> (Handle, mpsc::Receiver<Command>) {
 
 /// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its schedule
 pub fn start(allstar: Allstar, station: Station, shared: Shared, router: &mut Router, speaker: Option<Speaker>) -> Handle {
+    // Open the channels, and show the node in the status
     let (bridge_to_node, from_bridge) = mpsc::channel(256);
     let (node_to_bridge, from_node) = mpsc::channel(256);
     let (handle, node_commands) = channel();
     state::update(&shared, |snapshot| snapshot.allstar = Some(AllstarStatus { node: allstar.node, ..Default::default() }));
 
+    // Start the bridge, the node and the schedule
     let settings = bridge::Settings {
         name: "allstar",
         ambeserver: allstar.ambeserver.clone(),
@@ -138,6 +140,7 @@ pub async fn run_schedule(allstar: Allstar, handle: Handle, shared: Shared) {
         return;
     }
     loop {
+        // Publish when each entry runs next
         let now = Local::now();
         let upcoming: Vec<(usize, DateTime<Local>)> = entries.iter().enumerate().filter_map(|(index, (_, cron))| cron.find_next_occurrence(&now, false).ok().map(|time| (index, time))).collect();
         let Some(next) = upcoming.iter().map(|(_, time)| *time).min() else { return };
@@ -174,26 +177,26 @@ mod tests {
     }
 
     #[test]
-    fn link_actions_pick_the_mode_and_permanence() {
+    fn test_link_actions_pick_the_mode_and_permanence() {
         assert_eq!(step(&Action { permanent: true, ..link("54321") }).unwrap(), Step::Link { target: "54321".into(), mode: LinkMode::Transceive, permanent: true });
         assert_eq!(step(&Action { monitor: true, ..link("54321") }).unwrap(), Step::Link { target: "54321".into(), mode: LinkMode::Monitor, permanent: false });
     }
 
     #[test]
-    fn unlink_actions_take_a_node_or_all() {
+    fn test_unlink_actions_take_a_node_or_all() {
         assert_eq!(step(&Action { unlink: Some("all".into()), ..Action::default() }).unwrap(), Step::Unlink { target: None });
         assert_eq!(step(&Action { unlink: Some("54322".into()), ..Action::default() }).unwrap(), Step::Unlink { target: Some("54322".into()) });
     }
 
     #[test]
-    fn malformed_actions_are_rejected() {
+    fn test_malformed_actions_are_rejected() {
         assert!(step(&Action::default()).is_err());
         assert!(step(&link("not-a-node")).is_err());
         assert!(step(&Action { link: Some("1".into()), unlink: Some("2".into()), ..Action::default() }).is_err());
     }
 
     #[test]
-    fn cron_times_use_the_five_field_form() {
+    fn test_cron_times_use_the_five_field_form() {
         let cron = Cron::from_str("55 18 * * *").unwrap();
         let from = DateTime::parse_from_rfc3339("2026-01-01T18:00:00-05:00").unwrap();
         assert_eq!(cron.find_next_occurrence(&from, false).unwrap().to_rfc3339(), "2026-01-01T18:55:00-05:00");

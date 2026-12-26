@@ -1,4 +1,4 @@
-// The node's presence on the EchoLink network: logging in on a timer so other stations can find it, and keeping the list of stations fresh
+// Keeps the node logged in to EchoLink, and its list of stations fresh
 
 use super::directory::Directory;
 use crate::state::{self, Shared};

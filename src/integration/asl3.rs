@@ -1,4 +1,4 @@
-// Links this program's node against a real AllStarLink 3 node (app_rpt on Asterisk)
+// Links our node with a real AllStarLink 3 node (app_rpt on Asterisk)
 
 use super::{build_image, container_assets, containers_available, crate_root, Container, Network};
 use crate::allstar::testing::*;
@@ -47,9 +47,10 @@ async fn eventually(description: &str, mut condition: impl FnMut() -> bool) {
     panic!("timed out waiting for {description}");
 }
 
-// Blocking Docker calls get a thread of their own, so the node under test keeps running
+// Blocking Docker calls get their own thread, so the node under test keeps running
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn our_node_links_to_asl3_and_trades_audio_with_it() {
+    // Link our node to the hub, if Docker is available
     if !containers_available() {
         return;
     }
@@ -77,7 +78,7 @@ async fn our_node_links_to_asl3_and_trades_audio_with_it() {
 
     // And what the hub transmits comes through as audio, ending with an unkey
     assert!(hub.cli(&format!("rpt playback {HUB} /tmp/noise")).trim().is_empty());
-    let heard = heard_frames(&mut ours.from_node, Duration::from_secs(10)).await.expect("the hub's transmission to end");
+    let heard = heard_frames(&mut ours.from_node, Duration::from_secs(10)).await.expect("The hub's transmission to end");
     assert!(heard > 100, "heard only {heard} frames from the hub");
 
     // Unlinking drops it at both ends
@@ -86,9 +87,11 @@ async fn our_node_links_to_asl3_and_trades_audio_with_it() {
     eventually("the hub to drop the link", || hub.links().contains("RPT_NUMLINKS=0")).await;
 }
 
-// This program's own image, as the real binary, on a network with the hub. The hub has to find us, and we have to check it's who it says
+// The hub has to find our real image over the network, and we have to check that
+// the hub is who it says
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn asl3_links_to_our_container_and_hangs_up_on_it() {
+    // Start the hub on a network, and build our image
     if !containers_available() {
         return;
     }
@@ -97,6 +100,7 @@ async fn asl3_links_to_our_container_and_hangs_up_on_it() {
     let root = crate_root();
     build_image("va3ujf-test", &root.join("Dockerfile"), &root).unwrap();
 
+    // Run our image with a config that points at the hub
     let directory = std::env::temp_dir().join(format!("va3ujf-test-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let config = directory.join("config.toml");
@@ -105,11 +109,11 @@ async fn asl3_links_to_our_container_and_hangs_up_on_it() {
     let ours = Container::start("va3ujf-test", &["--network", &network.name, "--network-alias", "hotspot", "--publish", "127.0.0.1::8080", "--volume", &mount]).unwrap();
     ours.wait_for_logs("listening for IAX2", Duration::from_secs(30)).unwrap();
 
-    // The image carries its own voice, and the speech engine linked into the binary can load it
+    // The image carries its own voice, which its speech engine can load
     ours.wait_for_logs("Announcements ready", Duration::from_secs(60)).unwrap();
     let web_port = ours.host_port("8080/tcp").unwrap();
 
-    // The hub dials us, and we only accept because DNS (here, Docker's) agrees it's calling from where it says
+    // The hub dials us, and we only accept if DNS (here, Docker's) has its address
     let status = || async {
         let response = reqwest::get(format!("http://127.0.0.1:{web_port}/api/status")).await.ok()?;
         response.json::<serde_json::Value>().await.ok()

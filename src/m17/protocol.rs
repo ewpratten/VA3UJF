@@ -1,4 +1,4 @@
-// Wire formats of the M17 reflector protocol: control packets, stream packets, and the base-40 callsign encoding
+// Wire formats of the M17 reflector protocol, and its base-40 callsign encoding
 
 use crc::{Algorithm, Crc};
 use zerocopy::byteorder::{BigEndian, U16};
@@ -14,7 +14,7 @@ const STREAM_MAGIC: [u8; 4] = *b"M17 ";
 const ALPHABET: &[u8; 40] = b" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.";
 const BROADCAST_ADDRESS: [u8; 6] = [0xFF; 6];
 
-// A stream of Codec 2 3200 voice with no encryption, in the layout that reflectors recognise a stream by
+// A Codec 2 3200 voice stream with no encryption, as reflectors recognise it
 const VOICE_3200_TYPE: u16 = 0x0005;
 
 const CRC_M17: Algorithm<u16> = Algorithm { width: 16, poly: 0x5935, init: 0xFFFF, refin: false, refout: false, xorout: 0x0000, check: 0x772B, residue: 0x0000 };
@@ -149,21 +149,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn crc_matches_the_check_values() {
+    fn test_crc_matches_the_check_values() {
         assert_eq!(CRC.checksum(b""), 0xFFFF);
         assert_eq!(CRC.checksum(b"A"), 0x206E);
         assert_eq!(CRC.checksum(b"123456789"), 0x772B);
     }
 
     #[test]
-    fn callsigns_pack_first_character_lowest() {
+    fn test_callsigns_pack_first_character_lowest() {
         assert_eq!(encode_address("A"), [0, 0, 0, 0, 0, 1]);
         assert_eq!(encode_address(" A"), [0, 0, 0, 0, 0, 40]);
         assert_eq!(encode_address("@ALL"), [0xFF; 6]);
     }
 
     #[test]
-    fn callsigns_round_trip() {
+    fn test_callsigns_round_trip() {
         for callsign in ["VA3UJF", "W1AW", "N0CALL-R", "AB1CD/P", "@ALL"] {
             assert_eq!(decode_address(encode_address(callsign)), callsign);
         }
@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn control_packets_have_the_sizes_reflectors_expect() {
+    fn test_control_packets_have_the_sizes_reflectors_expect() {
         assert_eq!(connect_packet("VA3UJF", b'C').len(), 11);
         assert_eq!(&connect_packet("VA3UJF", b'C')[..4], b"CONN");
         assert_eq!(connect_packet("VA3UJF", b'C')[10], b'C');
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn control_packets_are_told_apart() {
+    fn test_control_packets_are_told_apart() {
         assert_eq!(parse_control(b"ACKN"), Some(Control::Ack));
         assert_eq!(parse_control(b"NACK"), Some(Control::Nack));
         assert_eq!(parse_control(b"DISC"), Some(Control::Disconnect));
@@ -191,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn stream_packets_lay_out_where_reflectors_look() {
+    fn test_stream_packets_lay_out_where_reflectors_look() {
         let packet = StreamPacket::voice(0x1234, "VA3UJF", 0x8003, [7; 16]);
         let bytes = packet.as_bytes();
         assert_eq!(bytes.len(), STREAM_PACKET_SIZE);
@@ -207,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn both_type_layouts_are_voice() {
+    fn test_both_type_layouts_are_voice() {
         let mut packet = StreamPacket::voice(1, "W1AW", 0, [0; 16]);
         assert!(packet.is_unencrypted_voice_3200());
         packet.frame_type = 0x2000.into();
@@ -219,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_voice_is_not_voice_we_can_play() {
+    fn test_encrypted_voice_is_not_voice_we_can_play() {
         let mut packet = StreamPacket::voice(1, "W1AW", 0, [0; 16]);
         for encrypted in [0x000D, 0x0015, 0x2200, 0x2800] {
             packet.frame_type = encrypted.into();
@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn other_packets_are_not_streams() {
+    fn test_other_packets_are_not_streams() {
         assert_eq!(StreamPacket::parse(b"PING"), None);
         assert_eq!(StreamPacket::parse(&[0; STREAM_PACKET_SIZE]), None);
     }

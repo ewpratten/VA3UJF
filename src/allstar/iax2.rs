@@ -1,4 +1,4 @@
-// IAX2 wire format and per-call reliable transport, covering what AllStar node links use (RFC 5456)
+// IAX2 wire format and reliable transport, as used by AllStar links (RFC 5456)
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -108,7 +108,7 @@ const MAX_TRANSMISSIONS: u32 = 4;
 const PING_INTERVAL: Duration = Duration::from_secs(21);
 const LAGRQ_INTERVAL: Duration = Duration::from_secs(10);
 
-// Voice timestamps stay on their predicted cadence unless the clock drifts this far from it
+// Voice timestamps keep their predicted cadence unless the clock drifts this far
 const TIMESTAMP_SKEW_MS: i64 = 160;
 
 /// Decoded IAX2 full frame
@@ -157,7 +157,8 @@ fn compress_subclass(subclass: u64) -> u8 {
     }
 }
 
-// The first bit of a datagram says whether it's a full frame, and the first bit of the destination call whether it's a retransmission
+// The first bit says whether it's a full frame, and the first bit of the
+// destination call whether it's a retransmission
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct FullHeader {
@@ -407,7 +408,7 @@ impl Session {
         now.saturating_duration_since(self.began).as_millis() as u32
     }
 
-    // Voice follows its own predicted cadence, and everything else slots in just after the last frame sent
+    // Voice follows its predicted cadence, and the rest goes just after the last frame
     fn timestamp(&mut self, now: Instant, frame_type: u8, samples: u32) -> u32 {
         let clock = self.milliseconds(now);
         let mut timestamp = clock;
@@ -442,7 +443,7 @@ impl Session {
         timestamp
     }
 
-    // Rebuild a full timestamp from a mini frame's low 16 bits, allowing for wrap-around
+    // Rebuild a full timestamp from a mini frame's low 16 bits, allowing for wrapping
     fn unwrap_timestamp(&self, low: u16) -> u32 {
         let upper = self.last_received & 0xFFFF_0000;
         let full = upper | low as u32;
@@ -586,6 +587,7 @@ impl Session {
 
     /// Handle an incoming full frame, acknowledging it and returning any resulting events
     pub fn handle_full(&mut self, now: Instant, frame: FullFrame) -> Vec<Event> {
+        // Ignore frames for a dead call, and learn the peer's call number
         if self.destroyed {
             return Vec::new();
         }
@@ -596,7 +598,7 @@ impl Session {
             self.peer_call = frame.source_call;
         }
 
-        // Frames out of sequence are re-acknowledged if already seen, or answered with a VNAK if one went missing
+        // Re-acknowledge a frame that was already seen, or send a VNAK if one went missing
         if frame.oseq != self.iseq {
             if !acknowledgement_like {
                 if self.iseq.wrapping_sub(frame.oseq) < 128 {
@@ -619,6 +621,7 @@ impl Session {
             self.voice_format = frame.subclass;
         }
 
+        // Handle and acknowledge IAX commands
         if is_iax {
             if self.last_received < frame.timestamp && !matches!(command, command::ACK | command::PONG | command::LAGRP) {
                 self.last_received = frame.timestamp;
@@ -634,6 +637,7 @@ impl Session {
             return events;
         }
 
+        // Acknowledge anything else, and pass it on if the call has started
         if self.aseq != self.iseq {
             self.send_ack(now, frame.timestamp, frame.iseq);
         }
@@ -695,7 +699,7 @@ impl Session {
         Vec::new()
     }
 
-    // The peer wants proof of our address first, so the call starts over with the token it issued
+    // The peer wants proof of our address, so start the call over with its token
     fn resend_with_token(&mut self, now: Instant, mut elements: Ies, token: Vec<u8>) {
         elements.set(ie::CALLTOKEN, &token);
         self.pending.clear();
@@ -757,26 +761,26 @@ mod tests {
     }
 
     #[test]
-    fn full_frames_round_trip() {
+    fn test_full_frames_round_trip() {
         let frame = FullFrame { source_call: 5, dest_call: 9, retransmission: true, timestamp: 1234, oseq: 3, iseq: 4, frame_type: frame_type::VOICE, subclass: FORMAT_ULAW, payload: vec![1, 2, 3] };
         assert_eq!(parse(&frame.to_bytes()), Some(Datagram::Full(frame)));
     }
 
     #[test]
-    fn large_subclasses_are_sent_as_exponents() {
+    fn test_large_subclasses_are_sent_as_exponents() {
         assert_eq!(compress_subclass(1 << 15), 0x8F);
         assert_eq!(uncompress_subclass(0x8F), 1 << 15);
         assert_eq!(compress_subclass(FORMAT_ULAW), 4);
     }
 
     #[test]
-    fn mini_frames_and_meta_frames_are_told_apart() {
+    fn test_mini_frames_and_meta_frames_are_told_apart() {
         assert_eq!(parse(&[0x00, 0x07, 0x01, 0x02, 0xAA]), Some(Datagram::Mini { source_call: 7, timestamp: 0x0102, payload: vec![0xAA] }));
         assert_eq!(parse(&[0x00, 0x00, 0x01, 0x02]), None);
     }
 
     #[test]
-    fn elements_round_trip_and_the_last_repeat_wins() {
+    fn test_elements_round_trip_and_the_last_repeat_wins() {
         let ies = Ies::default().add_u16(ie::VERSION, 2).add_text(ie::CALLED_NUMBER, "1999").add_text(ie::CALLED_NUMBER, "2000").add_versioned_u64(ie::FORMAT2, FORMAT_ULAW);
         let parsed = Ies::parse(&ies.to_bytes()).unwrap();
         assert_eq!(parsed.get_text(ie::CALLED_NUMBER).as_deref(), Some("2000"));
@@ -797,7 +801,7 @@ mod tests {
     }
 
     #[test]
-    fn reliable_frames_are_acknowledged_and_stop_retransmitting() {
+    fn test_reliable_frames_are_acknowledged_and_stop_retransmitting() {
         let now = Instant::now();
         let mut caller = Session::new(2, 0, address(), now);
         let mut callee = Session::new(3, 2, address(), now);
@@ -819,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn voice_starts_as_a_full_frame_then_goes_out_as_mini_frames() {
+    fn test_voice_starts_as_a_full_frame_then_goes_out_as_mini_frames() {
         let now = Instant::now();
         let mut sender = Session::new(2, 3, address(), now);
         let mut receiver = Session::new(3, 2, address(), now);
@@ -836,7 +840,7 @@ mod tests {
     }
 
     #[test]
-    fn voice_crossing_a_16_bit_timestamp_boundary_goes_out_as_a_full_frame() {
+    fn test_voice_crossing_a_16_bit_timestamp_boundary_goes_out_as_a_full_frame() {
         let now = Instant::now();
         let mut sender = Session::new(2, 3, address(), now);
         sender.start(FORMAT_ULAW);
@@ -848,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_acknowledgements_across_the_sequence_wrap_are_ignored() {
+    fn test_stale_acknowledgements_across_the_sequence_wrap_are_ignored() {
         let now = Instant::now();
         let mut session = Session::new(2, 3, address(), now);
         (session.oseq, session.rseq) = (254, 254);
@@ -862,7 +866,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_reply_ends_the_call_with_an_event() {
+    fn test_an_invalid_reply_ends_the_call_with_an_event() {
         let now = Instant::now();
         let mut session = Session::new(2, 3, address(), now);
         session.start(FORMAT_ULAW);
@@ -872,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn a_vnak_resends_pending_frames_marked_as_retransmissions() {
+    fn test_a_vnak_resends_pending_frames_marked_as_retransmissions() {
         let now = Instant::now();
         let mut session = Session::new(2, 3, address(), now);
         session.send_control(now, control::RADIO_KEY);
@@ -885,14 +889,14 @@ mod tests {
     }
 
     #[test]
-    fn the_round_trip_is_timed_from_when_the_ping_went_out() {
+    fn test_the_round_trip_is_timed_from_when_the_ping_went_out() {
         let now = Instant::now();
         let mut pinger = Session::new(2, 3, address(), now);
         let mut ponger = Session::new(3, 2, address(), now);
         pinger.start(FORMAT_ULAW);
         ponger.start(FORMAT_ULAW);
 
-        // Voice running ahead of the clock pushes the ping's timestamp past the time it was sent
+        // Voice ahead of the clock pushes the ping's timestamp past the time it was sent
         let ping_time = now + PING_INTERVAL;
         pinger.send_voice(ping_time - Duration::from_millis(10), FORMAT_ULAW, &[0x7F; 160]);
         pinger.poll(ping_time);
@@ -902,7 +906,7 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_that_never_answers_times_the_call_out() {
+    fn test_a_peer_that_never_answers_times_the_call_out() {
         let mut now = Instant::now();
         let mut caller = Session::new(2, 0, address(), now);
         caller.start_call(now, Ies::default());
@@ -915,7 +919,7 @@ mod tests {
     }
 
     #[test]
-    fn a_call_token_restarts_the_call_with_the_token() {
+    fn test_a_call_token_restarts_the_call_with_the_token() {
         let now = Instant::now();
         let mut caller = Session::new(2, 0, address(), now);
         caller.start_call(now, Ies::default().add_text(ie::CALLED_NUMBER, "1999"));

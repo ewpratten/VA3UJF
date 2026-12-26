@@ -34,7 +34,7 @@ impl ReflectorProtocol for Dextra {
     }
 
     fn header_packets(&self, transmit: &Transmit) -> Vec<Vec<u8>> {
-        let packet = DsvtHeaderPacket::new(transmit.id, transmit.header.expect("a stream opens with its header")).as_bytes().to_vec();
+        let packet = DsvtHeaderPacket::new(transmit.id, transmit.header.expect("A stream opens with its header")).as_bytes().to_vec();
         vec![packet.clone(), packet]
     }
 

@@ -1,4 +1,4 @@
-// APRS-IS client that beacons the hotspot's fixed position and gates D-PRS reports heard over RF
+// APRS-IS client that beacons a fixed position and gates D-PRS reports from RF
 
 use crate::config::{Aprs, Station};
 use crate::dprs;
@@ -13,7 +13,8 @@ use tokio::time::{interval, sleep, sleep_until, timeout, Instant};
 const RECONNECT_DELAY: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
-// Servers send a comment line about every 20 seconds, so this much silence means the connection is gone
+// Servers send a comment line about every 20 seconds, so this much silence means
+// the connection is gone
 const SERVER_SILENCE_LIMIT: Duration = Duration::from_secs(60);
 
 /// APRS wants degrees and decimal minutes, e.g. 4324.56N
@@ -43,6 +44,7 @@ fn login_verified(line: &str) -> Option<bool> {
 }
 
 async fn session(station: &Station, aprs: &Aprs, shared: &Shared, reports: &mut mpsc::Receiver<String>) -> anyhow::Result<()> {
+    // Connect and log in
     let stream = timeout(CONNECT_TIMEOUT, TcpStream::connect(&aprs.server)).await.context("timed out connecting")??;
     let (reader, mut writer) = stream.into_split();
     let igate = station.callsign.clone();
@@ -50,7 +52,7 @@ async fn session(station: &Station, aprs: &Aprs, shared: &Shared, reports: &mut 
     writer.write_all(login.as_bytes()).await?;
     log::info!("Connected to APRS-IS at {} as {igate}", aprs.server);
 
-    // Beacon on a timer while draining the server's lines, which keep coming while the connection is alive
+    // Beacon on a timer, gate reports, and watch that the server is still sending
     let mut lines = BufReader::new(reader).lines();
     let mut beacon_timer = interval(Duration::from_secs(aprs.beacon_minutes * 60));
     let mut last_line = Instant::now();
@@ -85,6 +87,7 @@ async fn session(station: &Station, aprs: &Aprs, shared: &Shared, reports: &mut 
 /// Keep an APRS-IS session up, beaconing the station and gating `reports`
 pub async fn run(station: Station, aprs: Aprs, shared: Shared, mut reports: mpsc::Receiver<String>) {
     loop {
+        // Run a session until it ends, then wait before reconnecting
         if let Err(error) = session(&station, &aprs, &shared, &mut reports).await {
             log::warn!("APRS-IS session ended: {error:#}");
         }
@@ -100,20 +103,20 @@ pub async fn run(station: Station, aprs: Aprs, shared: Shared, mut reports: mpsc
 mod tests {
     use crate::config::Station;
     #[test]
-    fn beacon_is_sent_as_the_bare_callsign() {
+    fn test_beacon_is_sent_as_the_bare_callsign() {
         let station: Station = toml::from_str("callsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.5\nlongitude = -90.25").unwrap();
         assert_eq!(super::beacon_text(&station), "N0CALL>APZVA3,TCPIP*:!4530.00N/09015.00W-N0CALL Homebrew Repeater\r\n");
     }
 
     #[test]
-    fn the_login_response_is_read() {
+    fn test_the_login_response_is_read() {
         assert_eq!(super::login_verified("# logresp N0CALL verified, server T2TEST"), Some(true));
         assert_eq!(super::login_verified("# logresp N0CALL unverified, server T2TEST"), Some(false));
         assert_eq!(super::login_verified("# aprsc 2.1.14-g5e22b37"), None);
     }
 
     #[test]
-    fn passcode_matches_the_known_hash() {
+    fn test_passcode_matches_the_known_hash() {
         assert_eq!(super::passcode("N0CALL"), 13023);
         assert_eq!(super::passcode("n0call-10"), 13023);
     }

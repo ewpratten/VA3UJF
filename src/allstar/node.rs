@@ -1,4 +1,4 @@
-// The node itself: IAX2 links to other nodes, the audio between them and the hotspot, and who may link in
+// The node itself: its IAX2 links, their audio, and who may link in
 
 use super::directory::{is_node_number, Directory};
 use super::iax2::{self, command, control, ie, Datagram, Event, FullFrame, Ies, Session, FORMAT_ULAW, PROTOCOL_VERSION};
@@ -35,7 +35,8 @@ const LINK_LIST_SOON: Duration = Duration::from_millis(200);
 // Keeps a link list inside one unfragmented datagram
 const MAX_LINK_LIST_LENGTH: usize = 1200;
 
-// A link that goes quiet without a key-up is treated as unkeyed after this long. App_rpt's own 50 ms assumes its jitter buffer
+// A link that stays quiet this long without a key-up is treated as unkeyed, since
+// app_rpt's own 50 ms assumes its jitter buffer
 const RX_LINGER: Duration = Duration::from_millis(300);
 const TALKER_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -43,7 +44,8 @@ const NEWKEY: &str = "!NEWKEY!";
 const NEWKEY_ONE: &str = "!NEWKEY1!";
 const DISCONNECT: &str = "!!DISCONNECT!!";
 
-// How a link is keyed. Nodes that send !NEWKEY1! key by their voice. Older ones key with explicit key and unkey frames
+// Nodes that send !NEWKEY1! key by their voice, and older ones with explicit key
+// and unkey frames
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum NewKey {
     NotAllowed,
@@ -51,7 +53,8 @@ enum NewKey {
     AllowedRedundant,
 }
 
-// Where audio in the mix comes from. Links are named by their place in the list for the length of one mixing pass
+// Where audio in the mix comes from, with links named by their index in the list
+// for one mixing pass
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Source {
     Link(usize),
@@ -170,7 +173,8 @@ fn adjust_listed_mode(through: char, entry: &str) -> String {
     format!("{adjusted}{}", characters.as_str())
 }
 
-// The links a node has beyond the one the list is for, then the nodes behind each, flattened. Each node is listed once, and never the target or the node itself
+// List a node's other links, then the nodes behind each, without repeats, the
+// target or the node itself
 fn build_link_list(own_node: &str, target: &str, links: &[Link]) -> String {
     let listed_links: Vec<&Link> = links.iter().filter(|link| link.node != target && !link.node.starts_with('0')).collect();
     let mut candidates: Vec<String> = listed_links.iter().map(|link| format!("{}{}", link.mode_letter(), link.node)).collect();
@@ -207,6 +211,7 @@ impl Node {
 
     // Send what every session has queued, and forget sessions that are finished
     async fn flush(&mut self) {
+        // Send the queued packets of each session
         for index in 0..self.links.len() {
             let Some(session) = self.links[index].session.as_mut() else { continue };
             let (address, outbox, finished) = (session.addr, session.take_outbox(), session.destroyed);
@@ -220,7 +225,7 @@ impl Node {
             }
         }
 
-        // Links that are still wanted dial again once their hangup is done, and the rest are forgotten
+        // Redial wanted links once their hangup is done, and forget the rest
         let redialing: Vec<String> = self.links.iter().filter(|link| link.wanted && link.closing_since.is_some() && link.session.is_none()).map(|link| link.node.clone()).collect();
         for node in redialing {
             self.link_lost(&node, "hung up", Instant::now());
@@ -312,7 +317,7 @@ impl Node {
         }
     }
 
-    // A node is calling in. Check it's who it says it is, which takes a DNS lookup, before accepting
+    // Check that a calling node is who it says, which takes a DNS lookup
     fn handle_new(&mut self, frame: FullFrame, address: SocketAddr) {
         let Some(ies) = Ies::parse(&frame.payload) else { return };
         match ies.get(ie::CALLTOKEN) {
@@ -351,7 +356,7 @@ impl Node {
     }
 
     fn accept_inbound(&mut self, frame: FullFrame, address: SocketAddr, node: &str, now: Instant) {
-        // When two nodes call each other at once, the call from the lower-numbered node is the one kept
+        // When two nodes call each other at once, keep the lower-numbered node's call
         let existing = self.index_of(node).map(|index| &self.links[index]);
         if existing.is_some_and(|link| link.outbound && link.wanted && link.session.is_some()) &&node.parse::<u32>().is_ok_and(|calling| self.allstar.node < calling) {
             return self.reject_without_session(address, &frame, "Already calling that node");
@@ -503,7 +508,8 @@ impl Node {
         self.links[index].session = Some(session);
     }
 
-    // The far end answered, so the link is usable. Both ends announce they key by voice, within a couple of seconds
+    // The far end answered, and both ends announce that they key by voice within a
+    // couple of seconds
     fn link_up(&mut self, node: &str, now: Instant) {
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
@@ -519,8 +525,9 @@ impl Node {
         self.after_links_changed(now);
     }
 
-    // The call ended without anyone asking. Outbound and permanent links dial again, and the rest are dropped
+    // The call ended unasked, so redial outbound and permanent links and drop the rest
     fn link_lost(&mut self, node: &str, reason: &str, now: Instant) {
+        // Unkey the link, and announce that it's gone
         let Some(index) = self.index_of(node) else { return };
         if self.links[index].rx_keyed {
             self.rx_unkey(node, now);
@@ -531,7 +538,7 @@ impl Node {
             speech::say(&self.speaker, format!("Node {} disconnected.", speech::spelled(node)));
         }
 
-        // Whatever the call still owes the peer, like the acknowledgement of its hangup, goes out before it's dropped
+        // Send what the call still owes the peer, like the acknowledgement of its hangup
         if let Some(mut session) = link.session.take() {
             for bytes in session.take_outbox() {
                 let _ = self.socket.try_send_to(&bytes, session.addr);
@@ -553,7 +560,7 @@ impl Node {
         self.after_links_changed(now);
     }
 
-    // The links changed, so the web UI, the stats and anything else watching want to know
+    // Update the status, which the web UI and stats are built from
     fn after_links_changed(&mut self, _now: Instant) {
         self.publish();
     }
@@ -653,7 +660,7 @@ impl Node {
                 }
             }
             _ if text.starts_with("L ") || text == "L" => link.remote_list = text[1..].trim().to_string(),
-            // Telemetry, messages, DTMF commands and the rest are for nodes with a radio and a command set. Commands from the network are never run
+            // Commands from the network are never run, and telemetry and messages are ignored
             _ => log::trace!("AllStar: ignoring {text:?} from node {node}"),
         }
     }
@@ -697,8 +704,9 @@ impl Node {
 
     // ---- Audio ----
 
-    // One pass of the mixer: every source that's talking gives up a frame, and each destination gets all of them but its own
+    // Take a frame from everyone talking, and send each destination all but its own
     fn mix_tick(&mut self, now: Instant) {
+        // Collect a frame from each source that's talking
         let mut sources: Vec<(Source, Option<Vec<i16>>)> = Vec::new();
         for (index, link) in self.links.iter_mut().enumerate() {
             let keyed = link.rx_keyed;
@@ -712,7 +720,7 @@ impl Node {
             sources.push((Source::DStar, dstar_frame));
         }
 
-        // Each transceive link hears everyone else, and is keyed for as long as someone else is talking
+        // Each transceive link hears everyone else, and is keyed while they talk
         for (index, link) in self.links.iter_mut().enumerate() {
             let Some(session) = link.session.as_mut().filter(|_| link.up && link.mode == LinkMode::Transceive) else { continue };
             let others: Vec<&(Source, Option<Vec<i16>>)> = sources.iter().filter(|(source, _)| *source != Source::Link(index)).collect();
@@ -785,12 +793,14 @@ impl Node {
     }
 
     fn tick_link(&mut self, node: &str, now: Instant) {
+        // Handle the session's timers, which may drop the link
         let Some(index) = self.index_of(node) else { return };
         let events = self.links[index].session.as_mut().map(|session| session.poll(now)).unwrap_or_default();
         self.process_events(node, events, now);
         let Some(index) = self.index_of(node) else { return };
         let link = &mut self.links[index];
 
+        // Close, hang up, redial or give up on the link when it's time
         if link.closing_since.is_some_and(|since| now.duration_since(since) > CLOSE_TIMEOUT) {
             link.session = None;
             return;
@@ -851,6 +861,7 @@ impl Node {
 
 /// Run the node: accept and place IAX2 calls, mix link audio with the bridge, and handle commands
 pub async fn run(allstar: Allstar, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
+    // Open the socket, and start the registration and stats posts
     let socket = Arc::new(UdpSocket::bind(("0.0.0.0", allstar.iax_port)).await.with_context(|| format!("couldn't bind IAX2 port {}", allstar.iax_port))?);
     let directory = Arc::new(Directory::new(&allstar.dns_domain, &allstar.nodes)?);
     log::info!("AllStar node {} listening for IAX2 on port {}", allstar.node, allstar.iax_port);
@@ -861,6 +872,7 @@ pub async fn run(allstar: Allstar, shared: Shared, speaker: Option<Speaker>, mut
         tokio::spawn(network::statpost(allstar.node, statpost, shared.clone()));
     }
 
+    // Set up the node
     let (internal, mut internal_receiver) = mpsc::channel(64);
     let now = Instant::now();
     let mut node = Node {
@@ -914,7 +926,7 @@ mod tests {
     use crate::speech::Announcement;
 
     #[test]
-    fn listed_modes_are_downgraded_through_weaker_links() {
+    fn test_listed_modes_are_downgraded_through_weaker_links() {
         assert_eq!(adjust_listed_mode('T', "T2000"), "T2000");
         assert_eq!(adjust_listed_mode('R', "T2000"), "R2000");
         assert_eq!(adjust_listed_mode('R', "R2000"), "R2000");
@@ -923,7 +935,7 @@ mod tests {
     }
 
     #[test]
-    fn link_lists_name_each_node_once_and_leave_out_the_target_and_this_node() {
+    fn test_link_lists_name_each_node_once_and_leave_out_the_target_and_this_node() {
         let now = Instant::now();
         let mut left = Link::new("2000", LinkMode::Transceive, true, false, now);
         let mut right = Link::new("3000", LinkMode::Transceive, false, false, now);
@@ -934,7 +946,7 @@ mod tests {
     }
 
     #[test]
-    fn link_lists_stay_short_however_big_the_network_behind_them() {
+    fn test_link_lists_stay_short_however_big_the_network_behind_them() {
         let mut hub = Link::new("2000", LinkMode::Transceive, true, false, Instant::now());
         hub.up = true;
         hub.remote_list = (10_000..12_000).map(|node| format!("T{node}")).collect::<Vec<_>>().join(",");
@@ -942,9 +954,9 @@ mod tests {
         assert!(list.len() <= MAX_LINK_LIST_LENGTH && list.starts_with("L T2000,T10000,"), "{} bytes", list.len());
     }
 
-    // Two nodes that call each other at the same moment end up with one link between them
+    // Two nodes that call each other at once end up with one link
     #[tokio::test]
-    async fn nodes_calling_each_other_at_once_keep_one_link() {
+    async fn test_nodes_calling_each_other_at_once_keep_one_link() {
         let first = start_node(10031, 24576, &[(10032, "127.0.0.1:24577".into())]);
         let second = start_node(10032, 24577, &[(10031, "127.0.0.1:24576".into())]);
         let link = |node: &str| crate::config::Action { link: Some(node.into()), permanent: true, ..Default::default() };
@@ -958,20 +970,20 @@ mod tests {
         assert_eq!((state::read(&first.shared).links.iter().map(|link| link.peers.len()).sum::<usize>(), state::read(&second.shared).links.iter().map(|link| link.peers.len()).sum::<usize>()), (1, 1));
     }
 
-    // A permanent link hung up on for something the far end asked for is dialled again once the hangup is done
+    // A permanent link dropped over an unsupported request is dialled again after
     #[tokio::test]
-    async fn a_permanent_link_hung_up_on_dials_again() {
+    async fn test_a_permanent_link_hung_up_on_dials_again() {
         let far_end = UdpSocket::bind("127.0.0.1:24579").await.unwrap();
         let node = start_node(10041, 24578, &[(10042, "127.0.0.1:24579".into())]);
         node.handle.run_action(&crate::config::Action { link: Some("10042".into()), permanent: true, ..Default::default() }).await.unwrap();
 
-        // Ask for authentication, which the node doesn't support, and acknowledge everything it sends
+        // Ask for authentication, which isn't supported, and acknowledge what it sends
         let mut buffer = [0u8; 2048];
         let mut calls = 0;
         let mut far_end_oseq = 0u8;
         let deadline = Instant::now() + Duration::from_secs(10);
         while calls < 2 {
-            let (length, address) = tokio::time::timeout_at(deadline, far_end.recv_from(&mut buffer)).await.expect("the node to call again").unwrap();
+            let (length, address) = tokio::time::timeout_at(deadline, far_end.recv_from(&mut buffer)).await.expect("The node to call again").unwrap();
             let Some(Datagram::Full(frame)) = iax2::parse(&buffer[..length]) else { continue };
             let is_iax = frame.frame_type == iax2::frame_type::IAX;
             if is_iax && frame.subclass == command::ACK as u64 {
@@ -990,18 +1002,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn two_nodes_link_over_iax2_and_pass_audio_both_ways() {
+    async fn test_two_nodes_link_over_iax2_and_pass_audio_both_ways() {
         let mut first = start_node(10001, 24569, &[(10002, "127.0.0.1:24570".into())]);
         let mut second = start_node(10002, 24570, &[(10001, "127.0.0.1:24569".into())]);
         first.handle.run_action(&crate::config::Action { link: Some("10002".into()), ..Default::default() }).await.unwrap();
         wait_for("both nodes to show the link", || linked(&first, "10002") && linked(&second, "10001")).await;
 
-        // Audio from the first node's bridge reaches the second node's bridge, and the transmission ends cleanly
+        // Audio from the first node's bridge reaches the second's, and ends cleanly
         transmit(&first.to_node, 30).await;
-        let heard = heard_frames(&mut second.from_node, Duration::from_secs(3)).await.expect("the transmission to end");
+        let heard = heard_frames(&mut second.from_node, Duration::from_secs(3)).await.expect("The transmission to end");
         assert!((25..=35).contains(&heard), "second node heard {heard} of 30 frames");
 
-        // The node that spoke is now a peer of the one that heard it, and isn't talking any more
+        // The node that spoke is now a peer, and isn't talking any more
         let peers = state::read(&second.shared).peers;
         assert_eq!((peers.len(), peers[0].callsign.as_str(), peers[0].via, peers[0].transmissions, peers[0].talking, peers[0].linked), (1, "10001", "allstar", 1, false, Some(true)));
 
@@ -1011,7 +1023,7 @@ mod tests {
 
         // And back the other way, over the same link
         transmit(&second.to_node, 30).await;
-        let heard = heard_frames(&mut first.from_node, Duration::from_secs(3)).await.expect("the transmission to end");
+        let heard = heard_frames(&mut first.from_node, Duration::from_secs(3)).await.expect("The transmission to end");
         assert!((25..=35).contains(&heard), "first node heard {heard} of 30 frames");
 
         // Unlinking from one end drops it at both
@@ -1020,12 +1032,12 @@ mod tests {
     }
 
     async fn next_announcement(announcements: &mut mpsc::Receiver<Announcement>) -> Option<Announcement> {
-        tokio::time::timeout(Duration::from_secs(5), announcements.recv()).await.expect("an announcement")
+        tokio::time::timeout(Duration::from_secs(5), announcements.recv()).await.expect("An announcement")
     }
 
     // Links coming and going are announced once each, whichever end drops them
     #[tokio::test]
-    async fn links_coming_and_going_are_announced() {
+    async fn test_links_coming_and_going_are_announced() {
         let (speaker, mut announcements) = mpsc::channel(8);
         let first = start_node_speaking(10021, 24574, &[(10022, "127.0.0.1:24575".into())], Some(speaker));
         let second = start_node(10022, 24575, &[(10021, "127.0.0.1:24574".into())]);
@@ -1047,9 +1059,10 @@ mod tests {
         assert!(tokio::time::timeout(Duration::from_millis(500), announcements.recv()).await.is_err(), "a disconnect was announced twice");
     }
 
-    // A hub with two nodes linked to it. When both talk at once, the hub hears the mix, and each hears only the other
+    // When two linked nodes talk at once, the hub hears the mix and each node hears
+    // only the other
     #[tokio::test]
-    async fn a_hub_mixes_simultaneous_talkers_and_hears_everyone_but_itself() {
+    async fn test_a_hub_mixes_simultaneous_talkers_and_hears_everyone_but_itself() {
         let mut hub = start_node(10010, 24572, &[(10011, "127.0.0.1:24571".into()), (10012, "127.0.0.1:24573".into())]);
         let mut left = start_node(10011, 24571, &[(10010, "127.0.0.1:24572".into())]);
         let mut right = start_node(10012, 24573, &[(10010, "127.0.0.1:24572".into())]);

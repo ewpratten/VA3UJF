@@ -1,5 +1,5 @@
-// Voice control: operators manage the node in plain language by calling the station's own callsign over RF. What they say is
-// captured off the air, transcribed, and handed to a language model that can link and unlink stations. The reply is spoken back
+// Lets operators manage links in plain language by calling the station's callsign
+// over RF, with a language model acting on the transcript and a spoken reply
 
 mod agent;
 mod transcribe;
@@ -19,11 +19,11 @@ use transcribe::Transcriber;
 
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
-// Anything shorter than this is a stray key-up, and anything past the longest is cut off
+// Anything shorter is a stray key-up, and anything longer is cut off
 const MIN_FRAMES: usize = 15;
 const MAX_FRAMES: usize = 1500;
 
-// How long to wait for the vocoder to finish what it was sent once the operator lets go
+// How long to wait for the vocoder to finish once the operator lets go
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_WAITING_UTTERANCES: usize = 4;
 
@@ -35,7 +35,7 @@ pub enum Input {
 }
 
 /// Where the router sends transmissions that are for the node itself, which is whoever calls the station's callsign
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Tap {
     /// Callsign, space padded, that a transmission's your-call field must match
     pub your_call: [u8; 8],
@@ -65,7 +65,7 @@ struct Capture {
     ended: Option<Instant>,
 }
 
-// Decode one transmission at a time on an AMBEserver, and pass it on once the operator has finished and the vocoder has caught up
+// Decode one transmission at a time, and pass it on once all of it is decoded
 async fn session(vocoder: &mut Vocoder, inputs: &mut mpsc::Receiver<Input>, utterances: &mpsc::Sender<Utterance>) -> anyhow::Result<()> {
     let mut capture: Option<Capture> = None;
     let mut housekeeping = interval(Duration::from_millis(100));
@@ -182,7 +182,7 @@ mod tests {
     use crate::codec::ambe::{fake_server, FAKE_SPEECH_LEVEL};
 
     #[test]
-    fn operators_are_matched_by_callsign_without_any_suffix() {
+    fn test_operators_are_matched_by_callsign_without_any_suffix() {
         let operators = vec!["va3zza".to_string()];
         assert!(is_operator(&operators, "VA3ZZA"));
         assert!(is_operator(&operators, "VA3ZZA/ID51"));
@@ -204,15 +204,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_transmission_to_the_node_is_decoded_into_one_stretch_of_audio() {
-        let utterance = heard(40).await.expect("an utterance");
+    async fn test_a_transmission_to_the_node_is_decoded_into_one_stretch_of_audio() {
+        let utterance = heard(40).await.expect("An utterance");
         assert_eq!(utterance.caller, "N0TEST");
         assert_eq!(utterance.samples.len(), 40 * 160);
         assert!(utterance.samples.iter().all(|sample| *sample == FAKE_SPEECH_LEVEL));
     }
 
     #[tokio::test]
-    async fn a_stray_key_up_is_not_a_command() {
+    async fn test_a_stray_key_up_is_not_a_command() {
         assert!(heard(3).await.is_none());
     }
 }

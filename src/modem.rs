@@ -1,4 +1,4 @@
-// MMDVM modem driver for D-STAR, speaking the modem's UART protocol (versions 1 and 2)
+// D-STAR driver for MMDVM modems, speaking their UART protocol (versions 1 and 2)
 
 use crate::config::{Modem, Station};
 use crate::state::{self, Shared};
@@ -41,7 +41,8 @@ struct ModemFrame {
     payload: Vec<u8>,
 }
 
-// Frames are a start byte, a length that counts the whole frame, a type, and the payload. Lengths past 255 spill into a third byte
+// Frames are a start byte, the length of the whole frame, a type and the payload,
+// with lengths past 255 spilling into a third byte
 struct MmdvmCodec;
 
 impl Decoder for MmdvmCodec {
@@ -99,7 +100,8 @@ impl Encoder<ModemFrame> for MmdvmCodec {
     }
 }
 
-// Raw signal readings against what they mean in dBm, as MMDVMHost's RSSI.dat lists them. In-between values are interpolated
+// Raw signal readings and their dBm, as in MMDVMHost's RSSI.dat, with values in
+// between interpolated
 #[derive(Default)]
 struct Calibration(BTreeMap<u16, i32>);
 
@@ -125,7 +127,8 @@ impl Calibration {
     }
 }
 
-// The modem appends its average signal reading to a header, and to the first frame of each superframe, when its firmware is built to
+// Some firmware appends its average signal reading to a header, and to the first
+// frame of each superframe
 fn signal_reading(payload: &[u8], frame_length: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*payload.get(frame_length)?, *payload.get(frame_length + 1)?]))
 }
@@ -189,7 +192,8 @@ fn set_config_payload(protocol_version: u8, modem: &Modem) -> Vec<u8> {
     payload
 }
 
-// The modem checks the POCSAG transmit frequency against its bands even though D-STAR never uses it, so it can't be left blank
+// The modem checks the POCSAG frequency against its bands even though D-STAR never
+// uses it, so it can't be left blank
 #[derive(Debug, PartialEq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct SetFrequency {
@@ -205,6 +209,7 @@ fn set_frequency_payload(frequency_hz: u32, rf_level: f32) -> SetFrequency {
 }
 
 async fn connect(modem: &Modem, station: &Station, shared: &Shared) -> anyhow::Result<Link> {
+    // Open the modem's serial port
     let port = tokio_serial::new(&modem.port, modem.baud).open_native_async().with_context(|| format!("couldn't open {}", modem.port))?;
     let mut link = Link { port: Framed::new(port, MmdvmCodec), protocol_version: 0 };
 
@@ -243,7 +248,7 @@ fn parse_status(protocol_version: u8, payload: &[u8]) -> Option<(bool, u8)> {
     Some((payload.get(flags_index)? & 0x01 == 0x01, *payload.get(3)?))
 }
 
-// Hand what the radio heard to the router without waiting on it, so the modem is always polled and fed
+// Pass a frame to the router without waiting, so the modem is always polled
 fn pass_up(from_modem: &mpsc::Sender<Frame>, frame: Frame) -> anyhow::Result<()> {
     match from_modem.try_send(frame) {
         Err(mpsc::error::TrySendError::Closed(_)) => bail!("gateway side closed"),
@@ -253,7 +258,7 @@ fn pass_up(from_modem: &mpsc::Sender<Frame>, frame: Frame) -> anyhow::Result<()>
     Ok(())
 }
 
-// What a frame takes to send: the free slots the modem must report, the slots it then uses up, and the command carrying it
+// The free slots a frame needs, the slots it uses up, and the command to send it
 fn transmit_command(frame: &Frame) -> (u8, u8, u8, Vec<u8>) {
     match frame {
         Frame::Header(header) => (5, 4, DSTAR_HEADER, header.with_crc().as_bytes().to_vec()),
@@ -262,7 +267,7 @@ fn transmit_command(frame: &Frame) -> (u8, u8, u8, Vec<u8>) {
     }
 }
 
-// Queue a frame for the modem. Only whole streams go out, so voice that arrives without its header is dropped
+// Queue a frame for the modem, dropping voice that arrives without its header
 fn queue_for_transmit(pending: &mut VecDeque<Frame>, in_stream: &mut bool, frame: Frame) {
     match frame {
         Frame::Header(_) => *in_stream = true,
@@ -286,6 +291,7 @@ async fn session(link: &mut Link, calibration: &Calibration, shared: &Shared, fr
     let mut pending: VecDeque<Frame> = VecDeque::new();
     let mut in_stream = false;
     loop {
+        // Poll the modem's status, and trade frames with the router
         tokio::select! {
             _ = status_timer.tick() => {
                 if last_status.elapsed() > STATUS_WATCHDOG {
@@ -364,7 +370,7 @@ pub async fn run(modem: Modem, station: Station, shared: Shared, from_modem: mps
     }
 }
 
-// Throw away what the router sends while there's no modem to take it, so nothing stale goes out once there is
+// Discard frames while there's no modem, so nothing stale goes out later
 async fn discard_while<T>(to_modem: &mut mpsc::Receiver<Frame>, work: impl Future<Output = T>) -> T {
     tokio::pin!(work);
     loop {
@@ -382,8 +388,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn set_frequency_fills_every_field_the_modem_checks() {
-        // MMDVMHost's layout: a spare byte, receive and transmit frequencies, power, then the POCSAG frequency
+    fn test_set_frequency_fills_every_field_the_modem_checks() {
+        // MMDVMHost's layout: a spare byte, receive and transmit frequencies, power, then
+        // the POCSAG frequency
         let payload = set_frequency_payload(446_500_000, 50.0);
         assert_eq!(payload.as_bytes().len(), 14);
         assert_eq!(payload.reserved, 0);
@@ -394,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn signal_readings_are_interpolated_between_calibration_points() {
+    fn test_signal_readings_are_interpolated_between_calibration_points() {
         let calibration = Calibration([(1000, -109), (1123, -100), (1134, -90)].into());
         assert_eq!(calibration.dbm(1123), Some(-100.0));
         assert!((calibration.dbm(1128).unwrap() + 95.45).abs() < 0.1);
@@ -403,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn readings_are_only_there_when_the_modem_sends_them() {
+    fn test_readings_are_only_there_when_the_modem_sends_them() {
         assert_eq!(signal_reading(&[0; 12], 12), None);
         assert_eq!(signal_reading(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x5B], 12), Some(0x045B));
     }
@@ -417,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn a_header_uses_four_slots_of_the_modems_buffer() {
+    fn test_a_header_uses_four_slots_of_the_modems_buffer() {
         let slots = |frame: Frame| {
             let (needed, used, _, _) = transmit_command(&frame);
             (needed, used)
@@ -426,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn only_whole_streams_are_queued_and_the_queue_is_bounded() {
+    fn test_only_whole_streams_are_queued_and_the_queue_is_bounded() {
         let (mut pending, mut in_stream) = (VecDeque::new(), false);
         for frame in [voice(), Frame::End, header(), voice(), Frame::End, voice()] {
             queue_for_transmit(&mut pending, &mut in_stream, frame);
@@ -441,7 +448,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn frames_sent_while_the_modem_is_away_are_discarded() {
+    async fn test_frames_sent_while_the_modem_is_away_are_discarded() {
         let (sender, mut receiver) = mpsc::channel(4);
         let filler = tokio::spawn(async move {
             for _ in 0..20 {
@@ -454,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn codec_resynchronises_and_handles_long_frames() {
+    fn test_codec_resynchronises_and_handles_long_frames() {
         let mut codec = MmdvmCodec;
         let mut encoded = BytesMut::new();
         codec.encode(ModemFrame { kind: DSTAR_DATA, payload: vec![7; 300] }, &mut encoded).unwrap();

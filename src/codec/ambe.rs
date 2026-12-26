@@ -1,4 +1,4 @@
-// AMBE vocoding through an AMBEserver: 8 kHz speech in, 9-byte D-STAR voice frames out, and the other way around
+// AMBE vocoding of 8 kHz speech to and from 9-byte D-STAR frames on an AMBEserver
 
 use super::SAMPLES_PER_FRAME;
 use anyhow::{bail, Context};
@@ -22,7 +22,7 @@ const PKT_PRODID: u8 = 0x30;
 const PKT_RATEP: u8 = 0x0A;
 const TIMEOUT: Duration = Duration::from_secs(3);
 
-// AMBEserver forgets idle clients (60s by default), so the rate is re-sent well before that
+// AMBEserver forgets idle clients (60s by default), so the rate is re-sent sooner
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(20);
 
 /// What the vocoder hands back
@@ -164,13 +164,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn packets_split_out_of_a_datagram() {
+    fn test_packets_split_out_of_a_datagram() {
         let datagram = [0x61, 0x00, 0x02, 0x00, 0x39, 0x00, 0x61, 0x00, 0x01, 0x01, 0xAA];
         assert_eq!(split_packets(&datagram), vec![(0x00, &[0x39, 0x00][..]), (0x01, &[0xAA][..])]);
     }
 
     #[tokio::test]
-    async fn speech_is_encoded_into_one_frame_of_ambe() {
+    async fn test_speech_is_encoded_into_one_frame_of_ambe() {
         let mut vocoder = Vocoder::connect(fake_server().await).await.unwrap();
         vocoder.encode(&[0; SAMPLES_PER_FRAME]).await.unwrap();
         assert!(matches!(vocoder.receive().await.unwrap().as_slice(), [Decoded::Frame(frame)] if *frame == [1; 9]));

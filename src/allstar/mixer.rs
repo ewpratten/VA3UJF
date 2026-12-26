@@ -1,4 +1,4 @@
-// Jitter buffering and mixing of the 20 ms audio frames that links and the hotspot trade
+// Jitter buffering and mixing of 20 ms audio frames from links and the hotspot
 
 use crate::codec::SAMPLES_PER_FRAME;
 use std::collections::VecDeque;
@@ -7,7 +7,7 @@ const PREFILL_FRAMES: usize = 2;
 const MAX_BUFFERED_FRAMES: usize = 10;
 
 /// Audio from one source waits here until the mixer wants it, so network jitter doesn't turn into gaps
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Buffer {
     frames: VecDeque<Vec<i16>>,
     playing: bool,
@@ -55,7 +55,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mixing_adds_audio_and_clips_instead_of_wrapping() {
+    fn test_mixing_adds_audio_and_clips_instead_of_wrapping() {
         let (quiet, loud) = (vec![1000i16; SAMPLES_PER_FRAME], vec![2000i16; SAMPLES_PER_FRAME]);
         assert_eq!(mix(&[&quiet, &loud])[0], 3000);
         let (high, low) = (vec![30000i16; SAMPLES_PER_FRAME], vec![-30000i16; SAMPLES_PER_FRAME]);
@@ -65,7 +65,7 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_waits_for_a_little_audio_then_drains_after_its_source_stops() {
+    fn test_a_buffer_waits_for_a_little_audio_then_drains_after_its_source_stops() {
         let mut buffer = Buffer::default();
         buffer.push(vec![1; SAMPLES_PER_FRAME]);
         assert!(buffer.next(true).is_none(), "one frame isn't enough to start");
@@ -84,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_that_runs_dry_builds_up_again_before_playing_on() {
+    fn test_a_buffer_that_runs_dry_builds_up_again_before_playing_on() {
         let mut buffer = Buffer::default();
         buffer.push(vec![1; SAMPLES_PER_FRAME]);
         buffer.push(vec![2; SAMPLES_PER_FRAME]);

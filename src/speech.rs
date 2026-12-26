@@ -1,4 +1,4 @@
-// Spoken announcements: text is turned into speech by a Piper voice running in this process, as 8 kHz audio for a bridge to transmit
+// Spoken announcements, made by a Piper voice as 8 kHz audio for a bridge
 
 use crate::bridge;
 use crate::codec::{Audio, SAMPLES_PER_FRAME};
@@ -19,7 +19,7 @@ const ANNOUNCEMENT_SUFFIX: &str = "INFO";
 const OUTPUT_RATE: u32 = 8000;
 const FRAME_INTERVAL: Duration = Duration::from_millis(20);
 
-// Radios take a moment to open up, so the first words would be lost without some silence ahead of them
+// Radios take a moment to open up, so the first words need silence ahead of them
 const LEAD_IN_SAMPLES: usize = OUTPUT_RATE as usize * 3 / 10;
 
 // An announcement waits for the channel to be quiet, and gives up if it never is
@@ -128,7 +128,7 @@ pub fn resample(samples: &[i16], from_rate: u32, to_rate: u32) -> Vec<i16> {
         .collect()
 }
 
-// What a Piper voice is made of on disk, as sherpa-onnx's voice packages lay it out
+// The files of a Piper voice, as sherpa-onnx's voice packages lay them out
 struct VoiceFiles {
     model: String,
     tokens: String,
@@ -191,7 +191,7 @@ fn frames(samples: &[i16]) -> Vec<Vec<i16>> {
     samples.chunks(SAMPLES_PER_FRAME).map(|chunk| chunk.iter().copied().chain(std::iter::repeat(0)).take(SAMPLES_PER_FRAME).collect()).collect()
 }
 
-// Wait for whoever is talking to finish, so an announcement never talks over anyone
+// Wait until nobody is talking, so an announcement never talks over anyone
 async fn wait_for_quiet(shared: &Shared) -> bool {
     let mut snapshots = shared.subscribe();
     let settled = async {
@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn identifiers_are_spelled_out_and_modules_use_the_phonetic_alphabet() {
+    fn test_identifiers_are_spelled_out_and_modules_use_the_phonetic_alphabet() {
         assert_eq!(spelled("DCS405"), "D C S 4 0 5");
         assert_eq!(spelled("54207"), "5 4 2 0 7");
         assert_eq!(spoken_reflector("DCS405 A"), "D C S 4 0 5, module Alpha");
@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn status_reads_out_each_link_and_what_is_wrong_with_it() {
+    fn test_status_reads_out_each_link_and_what_is_wrong_with_it() {
         let reflector = LinkStatus { spoken: "Linked to reflector D C S 4 0 5, module Alpha.".into(), ..LinkStatus::new("reflector", "reflector") };
         let allstar = LinkStatus { spoken: "All Star node 1 2 3 4 5 has no links.".into(), warnings: vec!["The node is not registered with All Star Link.".into()], ..LinkStatus::new("allstar", "allstar") };
         let snapshot = Snapshot { links: vec![reflector, allstar], ..Default::default() };
@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn resampling_keeps_a_tone_and_its_loudness_and_drops_what_would_alias() {
+    fn test_resampling_keeps_a_tone_and_its_loudness_and_drops_what_would_alias() {
         let tone = |frequency: f64, rate: u32| -> Vec<i16> { (0..rate as usize).map(|index| ((index as f64 / rate as f64 * frequency * std::f64::consts::TAU).sin() * 10000.0) as i16).collect() };
         let level = |samples: &[i16]| (samples[400..samples.len() - 400].iter().map(|sample| (*sample as f64).powi(2)).sum::<f64>() / (samples.len() - 800) as f64).sqrt();
 
@@ -296,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn audio_is_cut_into_whole_frames() {
+    fn test_audio_is_cut_into_whole_frames() {
         let cut = frames(&[1; 400]);
         assert_eq!(cut.len(), 3);
         assert!(cut.iter().all(|frame| frame.len() == SAMPLES_PER_FRAME));

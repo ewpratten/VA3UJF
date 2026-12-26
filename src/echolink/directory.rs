@@ -1,4 +1,4 @@
-// The EchoLink directory: logging in so other stations can find this node, and finding the stations this node talks to
+// Logs in to the EchoLink directory so others can find us, and looks up stations
 
 use crate::config::Echolink;
 use anyhow::{bail, Context};
@@ -51,7 +51,8 @@ pub fn is_station_id(text: &str) -> bool {
     !text.is_empty() && text.len() <= 9 && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-// What to log in with: the callsign and password, then whether the node is free to be called, when that was said, and what the node is
+// The callsign and password, then whether the node is free to be called, the time,
+// and a description of the node
 fn login_message(callsign: &str, password: &str, busy: bool, time: &str, description: &str) -> Vec<u8> {
     let status = if busy { "BUSY3.40" } else { "ONLINE3.38" };
     let description: String = description.chars().take(MAX_DESCRIPTION_LENGTH).collect();
@@ -61,7 +62,7 @@ fn login_message(callsign: &str, password: &str, busy: bool, time: &str, descrip
     message
 }
 
-// The directory answers a station list request with @@@, a count, four lines per station, and +++
+// The station list is @@@, a count, four lines per station, and +++
 fn parse_stations(reply: &[u8]) -> anyhow::Result<Vec<Station>> {
     let text = String::from_utf8_lossy(reply);
     let mut lines = text.lines().map(|line| line.trim_end_matches('\r'));
@@ -168,7 +169,7 @@ impl Directory {
         cache.by_callsign.get(&callsign).cloned()
     }
 
-    // A list this old might not have a station that just came online, so a miss earns a fresh one, within reason
+    // Refresh the list on a miss, within reason, in case the station just came online
     async fn lookup(&self, target: &str) -> Option<Station> {
         if let Some(station) = self.cached(target) {
             return Some(station);
@@ -215,34 +216,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn logging_in_sends_the_callsign_password_status_and_description() {
+    fn test_logging_in_sends_the_callsign_password_status_and_description() {
         let message = login_message("n0call-l", "secret", false, "09:30", "Test node");
         assert_eq!(message, b"lN0CALL-L\xAC\xACsecret\rONLINE3.38(09:30)\rTest node\r");
         assert_eq!(&login_message("N0CALL-L", "secret", true, "09:30", "")[17..], b"\rBUSY3.40(09:30)\r\r");
     }
 
     #[test]
-    fn a_station_list_is_read_into_stations() {
+    fn test_a_station_list_is_read_into_stations() {
         let reply = b"@@@\n3\nW1AW-R\nARRL Newington[ON 12:00]\n12345\n192.0.2.1\n.\n\n0\n0.0.0.0\nN0CALL\nTest[BUSY 09:00]\n 678\n192.0.2.2\n+++";
         assert_eq!(parse_stations(reply).unwrap(), vec![Station { callsign: "W1AW-R".into(), id: 12345, address: "192.0.2.1".parse().unwrap() }, Station { callsign: "N0CALL".into(), id: 678, address: "192.0.2.2".parse().unwrap() }]);
     }
 
     #[test]
-    fn a_bad_password_or_a_cut_off_list_is_an_error() {
+    fn test_a_bad_password_or_a_cut_off_list_is_an_error() {
         assert!(parse_stations(b"@@@\n1\n \nINCORRECT PASSWORD\n0\n0.0.0.0\n+++").is_err());
         assert!(parse_stations(b"@@@\n2\nW1AW-R\nARRL\n1\n192.0.2.1\n").is_err());
         assert!(parse_stations(b"hello").is_err());
     }
 
     #[test]
-    fn stations_are_named_by_callsign_or_numeric_id() {
+    fn test_stations_are_named_by_callsign_or_numeric_id() {
         assert!(is_station_id("12345"));
         assert!(!is_station_id("W1AW-R"));
         assert!(!is_station_id(""));
     }
 
     #[tokio::test]
-    async fn configured_stations_skip_the_directory() {
+    async fn test_configured_stations_skip_the_directory() {
         let echolink: Echolink = toml::from_str("callsign = \"N0CALL-L\"\nambeserver = \"127.0.0.1:2460\"\n[stations]\n\"W1AW-R\" = \"127.0.0.1:25198\"\n").unwrap();
         let directory = Directory::new(&echolink);
         assert_eq!(directory.find("w1aw-r").await.unwrap(), ("W1AW-R".to_string(), "127.0.0.1:25198".parse().unwrap()));

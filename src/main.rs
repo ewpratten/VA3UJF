@@ -43,7 +43,7 @@ struct Args {
 }
 
 async fn run(config: config::Config) -> anyhow::Result<()> {
-    // Every link trades frames with the router, which arbitrates the channel between them and the radio
+    // The router arbitrates the channel between the links and the radio
     let (mut router, radio) = router::Router::new();
     let (command_sender, command_receiver) = mpsc::channel(16);
     let shared = state::Shared::default();
@@ -52,14 +52,14 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
     hosts::start(&config, &directory).await;
     state::update(&shared, |snapshot| snapshot.aprs_connected = config.aprs.as_ref().map(|_| false));
 
-    // Announcements are spoken by a Piper voice in this process, and sent out over the local radio only
+    // Announcements are spoken by a Piper voice, and sent over the local radio only
     let speaker = config.speech.clone().and_then(|speech| {
         let ambeserver = speech.ambeserver.clone().or_else(|| config.allstar.as_ref().map(|allstar| allstar.ambeserver.clone()))?;
         let tx_gain_db = config.allstar.as_ref().map_or(0.0, |allstar| allstar.tx_gain_db);
         Some(speech::start(speech, ambeserver, tx_gain_db, config.station.clone(), shared.clone(), &mut router))
     });
 
-    // Whoever finishes a transmission over RF is answered with how well they were heard, if that's wanted
+    // Answer RF transmissions with how well they were heard, if that's wanted
     let acks = config.ack.clone().map(|ack| ack::start(ack, config.station.clone(), &mut router));
 
     // How loud each transmission is, which needs an AMBEserver to decode its voice on
@@ -76,7 +76,7 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
 
     let m17_handle = config.m17.clone().map(|m17| m17::start(m17, config.station.clone(), shared.clone(), &mut router, speaker.clone()));
 
-    // Operators who call the station's own callsign over RF can manage the links in plain language
+    // Operators can manage links in plain language by calling the station's callsign
     let command_tap = config.voice_control.clone().and_then(|voice_control| {
         let ambeserver = voice_control.ambeserver.clone().or_else(|| config.speech.as_ref().and_then(|speech| speech.ambeserver.clone())).or_else(|| config.allstar.as_ref().map(|allstar| allstar.ambeserver.clone())).or_else(|| config.echolink.as_ref().map(|echolink| echolink.ambeserver.clone()))?;
         let controls = voice_control::Controls { allstar: allstar_handle.clone(), echolink: echolink_handle.clone(), reflector_commands: command_sender.clone(), reflectors: directory.clone(), station: config.station.clone(), shared: shared.clone() };
@@ -111,7 +111,8 @@ async fn run(config: config::Config) -> anyhow::Result<()> {
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    // Timestamps and sources on every line, with dependencies held to warnings so -v shows this program's own detail
+    // Log timestamps and sources, with dependencies held to warnings so -v shows this
+    // program's own detail
     let mut logger = fern::Dispatch::new()
         .format(|out, message, record| out.finish(format_args!("{} {:<5} {} {}", chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%.3f%:z"), record.level(), record.target(), message)))
         .level(log::LevelFilter::Warn)

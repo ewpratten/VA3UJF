@@ -1,4 +1,4 @@
-// Measures how loud each transmission is, by decoding its voice on an AMBEserver and reading the level of the audio that comes out
+// Measures how loud each transmission is, by decoding its voice on an AMBEserver
 
 use crate::codec::ambe::{Decoded, Vocoder};
 use crate::live::Event;
@@ -11,10 +11,10 @@ use tokio::time::{interval, Instant};
 
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
-// Frames queue up for the vocoder, and anything past this is dropped so the meter never lags far behind the voice
+// Frames past this are dropped, so the meter never lags far behind the voice
 const MAX_PENDING_FRAMES: usize = 8;
 
-// A level is reported for every few frames, as the loudest of them, which makes for a handful of reports a second
+// Report the loudest of every few frames, which is a handful of reports a second
 const FRAMES_PER_REPORT: u32 = 5;
 
 // Silence has no level to speak of, so it's given a floor
@@ -34,7 +34,7 @@ fn level_dbfs(samples: &[i16]) -> f32 {
     (10.0 * mean_square.max(1e-9).log10() as f32).max(FLOOR_DBFS)
 }
 
-// Frames go to the vocoder in order and come back in order, so who each one is from is remembered until it does
+// Frames come back from the vocoder in order, so remember who each one is from
 #[derive(Default)]
 struct Meter {
     waiting: VecDeque<(&'static str, String)>,
@@ -97,6 +97,7 @@ async fn session(vocoder: &mut Vocoder, shared: &Shared, inputs: &mut mpsc::Rece
 
 async fn run(ambeserver: String, shared: Shared, mut inputs: mpsc::Receiver<Input>) {
     loop {
+        // Measure with the vocoder until it's lost
         let connected = async {
             let address = lookup_host(ambeserver.as_str()).await?.next().ok_or_else(|| anyhow::anyhow!("couldn't resolve the AMBEserver address"))?;
             Vocoder::connect(address).await
@@ -109,7 +110,7 @@ async fn run(ambeserver: String, shared: Shared, mut inputs: mpsc::Receiver<Inpu
             Err(error) => log::warn!("Level meter can't reach the vocoder at {ambeserver}: {error:#}"),
         }
 
-        // Nothing is measured while the vocoder is away, and what's said meanwhile isn't kept
+        // Discard what's said while the vocoder is away
         let retry = Instant::now() + RETRY_INTERVAL;
         while Instant::now() < retry {
             tokio::select! {
@@ -133,14 +134,14 @@ mod tests {
     use crate::codec::ambe::{fake_server, FAKE_SPEECH_LEVEL};
 
     #[test]
-    fn levels_are_decibels_below_full_scale() {
+    fn test_levels_are_decibels_below_full_scale() {
         assert!((level_dbfs(&[16384; 160]) + 6.02).abs() < 0.01);
         assert!(level_dbfs(&[32767; 160]).abs() < 0.01);
         assert_eq!(level_dbfs(&[0; 160]), FLOOR_DBFS);
     }
 
     #[tokio::test]
-    async fn voice_is_reported_with_who_it_came_from_and_how_loud_it_was() {
+    async fn test_voice_is_reported_with_who_it_came_from_and_how_loud_it_was() {
         let shared = Shared::default();
         let mut events = shared.subscribe_events();
         let inputs = start(fake_server().await.to_string(), shared);

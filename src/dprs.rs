@@ -1,4 +1,4 @@
-// D-PRS position reports, assembled from the GPS blocks of slow data and gated to APRS-IS
+// D-PRS position reports, assembled from slow data GPS blocks and gated to APRS-IS
 
 use crate::dstar::crc_ccitt;
 
@@ -9,13 +9,13 @@ const MAX_BUFFERED_BYTES: usize = 512;
 const NMEA_SYMBOL_TABLE: char = '\\';
 const NMEA_SYMBOL: char = 'K';
 
-// Path elements that mark a packet as already from the internet, or as not to be put on it
+// Path elements of packets that came from the internet, or that must stay off it
 const UNGATEABLE_HOPS: [&str; 4] = ["TCPIP", "TCPXX", "NOGATE", "RFONLY"];
 
 /// Reassembles D-PRS sentences from GPS slow data blocks
 ///
 /// GPS blocks carry a sentence five bytes at a time
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Sentences {
     buffer: Vec<u8>,
     heard_gga: bool,
@@ -32,7 +32,8 @@ impl Sentences {
         self.take_sentence()
     }
 
-    // A "$$CRC" sentence runs to a carriage return, and an NMEA one, from a radio in GPS mode, to a line feed
+    // A "$$CRC" sentence ends at a carriage return, and an NMEA one, from a radio in
+    // GPS mode, at a line feed
     fn take_sentence(&mut self) -> Option<String> {
         loop {
             let start = self.buffer.iter().position(|byte| *byte == b'$')?;
@@ -63,7 +64,7 @@ impl Sentences {
         }
     }
 
-    // GGA and RMC both say where the radio is, so RMC is only passed on when a transmission has no GGA
+    // GGA and RMC both give the position, so RMC is only used without a GGA
     fn wanted_nmea(&mut self, line: String) -> Option<String> {
         match line.get(3..6)? {
             "GGA" => self.heard_gga = true,
@@ -96,7 +97,7 @@ pub fn aprs_line(callsign: &str, line: &str) -> Option<String> {
     Some(format!("{source}>APDPRS,DSTAR*:!{}{NMEA_SYMBOL_TABLE}{}{NMEA_SYMBOL}", crate::aprs::coordinate(fix.latitude, 'N', 'S', 2), crate::aprs::coordinate(fix.longitude, 'E', 'W', 3)))
 }
 
-// Check the "$$CRCxxxx," prefix against the CRC of everything after it, and return the line it carries
+// Check the "$$CRCxxxx," prefix against the rest, and return the line it carries
 fn parse_sentence(sentence: &[u8]) -> Option<String> {
     if sentence.len() < 11 || sentence[9] != b',' {
         return None;
@@ -134,7 +135,7 @@ pub struct Fix {
     pub comment: String,
 }
 
-// Degrees and decimal minutes, as APRS and NMEA both write them, with the hemisphere after
+// Degrees and decimal minutes, then the hemisphere, as in both APRS and NMEA
 fn degrees(text: &str, degree_digits: usize, negative: char) -> Option<f64> {
     let hemisphere = text.chars().last()?;
     let number = text.get(..text.len() - 1)?;
@@ -232,17 +233,17 @@ mod tests {
     }
 
     #[test]
-    fn crc_matches_the_icom_check_value() {
+    fn test_crc_matches_the_icom_check_value() {
         assert_eq!(crc_ccitt(b"ABCDEF"), 0x6F5E);
     }
 
     #[test]
-    fn collects_a_report_from_slow_data() {
+    fn test_collects_a_report_from_slow_data() {
         assert_eq!(collect(slow_data_frames(REPORT)).as_deref(), Some("N0CALL>API282,DSTAR*:!4500.00N/09000.00W>Test"));
     }
 
     #[test]
-    fn rejects_a_report_with_a_bad_crc() {
+    fn test_rejects_a_report_with_a_bad_crc() {
         let mut frames = slow_data_frames(REPORT);
         frames[4][0] ^= 0x01;
         assert_eq!(collect(frames), None);
@@ -260,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn nmea_positions_are_collected_preferring_gga() {
+    fn test_nmea_positions_are_collected_preferring_gga() {
         let both = collect_all(gps_frames(&format!("{GGA}\r\nVA3UJF  ,BEACON*00\r\n{RMC}\r\n")));
         assert_eq!(both, [GGA.split_once('*').unwrap().0]);
         let rmc_only = collect_all(gps_frames(&format!("{RMC}\r\n")));
@@ -269,39 +270,39 @@ mod tests {
     }
 
     #[test]
-    fn short_gps_blocks_carry_only_the_bytes_they_say() {
+    fn test_short_gps_blocks_carry_only_the_bytes_they_say() {
         let mut frames = gps_frames("$GPG");
         frames.extend(gps_frames(&format!("{}\r\n", &GGA[4..])).into_iter().skip(1));
         assert_eq!(collect_all(frames).len(), 1);
     }
 
     #[test]
-    fn nmea_positions_are_gated_under_the_callsign_that_sent_them() {
+    fn test_nmea_positions_are_gated_under_the_callsign_that_sent_them() {
         let line = collect_all(gps_frames(&format!("{GGA}\r\n"))).remove(0);
         assert_eq!(aprs_line("VA3UJF/ID51", &line).as_deref(), Some("VA3UJF>APDPRS,DSTAR*:!4807.04N\\01131.00EK"));
         assert_eq!(aprs_line("VA3UJF", "VA3UJF>API51:!4500.00N/09000.00W>").as_deref(), Some("VA3UJF>API51:!4500.00N/09000.00W>"));
     }
 
     #[test]
-    fn gating_refuses_internet_and_rf_only_paths() {
+    fn test_gating_refuses_internet_and_rf_only_paths() {
         assert_eq!(gate("N0CALL>APRS,TCPIP*:!4500.00N/09000.00W>", "N0CALL-10"), None);
         assert_eq!(gate("N0CALL>APRS,NOGATE:!4500.00N/09000.00W>", "N0CALL-10"), None);
         assert_eq!(gate("N0CALL>APRS,RFONLY,WIDE1-1:!4500.00N/09000.00W>", "N0CALL-10"), None);
     }
 
     #[test]
-    fn gating_appends_the_igate() {
+    fn test_gating_appends_the_igate() {
         assert_eq!(gate("N0CALL>API282,DSTAR*:!4500.00N/09000.00W>", "N0CALL-10").as_deref(), Some("N0CALL>API282,DSTAR*,qAR,N0CALL-10:!4500.00N/09000.00W>"));
     }
 
     #[test]
-    fn gating_refuses_reports_that_already_have_a_q_construct() {
+    fn test_gating_refuses_reports_that_already_have_a_q_construct() {
         assert_eq!(gate("N0CALL>API282,DSTAR*,qAR,N0CALL:!4500.00N/09000.00W>", "N0CALL-10"), None);
         assert_eq!(gate("no header here", "N0CALL-10"), None);
     }
 
     #[test]
-    fn uncompressed_positions_are_read_in_every_hemisphere() {
+    fn test_uncompressed_positions_are_read_in_every_hemisphere() {
         let fix = parse_fix("N0CALL>API282,DSTAR*:!4530.00N/07545.60W>Test").unwrap();
         assert_eq!((fix.latitude, fix.comment.as_str()), (45.5, "Test"));
         assert!((fix.longitude + 75.76).abs() < 1e-9);
@@ -310,14 +311,14 @@ mod tests {
     }
 
     #[test]
-    fn compressed_positions_are_read() {
+    fn test_compressed_positions_are_read() {
         // The APRS spec's example, 49.5N 72.75W
         let fix = parse_fix("N0CALL>API282:!/5L!!<*e7>7P[").unwrap();
         assert!((fix.latitude - 49.5).abs() < 0.001 && (fix.longitude + 72.75).abs() < 0.001, "{fix:?}");
     }
 
     #[test]
-    fn nmea_sentences_give_a_position_only_with_a_fix() {
+    fn test_nmea_sentences_give_a_position_only_with_a_fix() {
         let fix = parse_fix("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47").unwrap();
         assert!((fix.latitude - 48.1173).abs() < 1e-4 && (fix.longitude - 11.516667).abs() < 1e-4);
         assert!(parse_fix("$GPGGA,123519,4807.038,N,01131.000,E,0,00,,,M,,M,,*47").is_none());
@@ -326,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_without_a_position_give_none() {
+    fn test_reports_without_a_position_give_none() {
         assert!(parse_fix("N0CALL>API282:>just a status").is_none());
         assert!(parse_fix("N0CALL>API282:!4500.00X/09000.00W>").is_none());
         assert!(parse_fix("garbage").is_none());

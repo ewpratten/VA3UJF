@@ -1,4 +1,5 @@
-// Bridge between D-STAR voice and plain audio, for links that don't speak D-STAR. Vocodes through an AMBEserver
+// Bridge between D-STAR voice and plain audio, for links that don't speak D-STAR,
+// vocoding through an AMBEserver
 
 use crate::codec::ambe::{Decoded, Vocoder};
 use crate::codec::{apply_gain, decibels_to_gain, Audio, SAMPLES_PER_FRAME};
@@ -13,7 +14,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant};
 
-// Stream housekeeping. The router ends a quiet D-STAR stream itself, so the bridge's own timeout is only a backstop
+// The router ends a quiet D-STAR stream itself, so the timeout here is a backstop
 const VOCODER_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const VOCODER_SILENCE_TIMEOUT: Duration = Duration::from_secs(2);
 const DSTAR_STREAM_TIMEOUT: Duration = Duration::from_secs(3);
@@ -135,7 +136,7 @@ impl Bridge {
         }
     }
 
-    // The transmission is over once the vocoder has handed back everything it was given to decode
+    // The transmission is over once everything sent to the vocoder is decoded
     async fn end_inbound(&mut self) {
         self.inbound_ending_since.get_or_insert_with(Instant::now);
         if self.inbound_pending_decodes == 0 {
@@ -205,9 +206,10 @@ impl Bridge {
     }
 
     async fn handle_vocoder(&mut self, decoded: Vec<Decoded>) {
+        // Send on what the vocoder finished
         for item in decoded {
             match item {
-                // Decoded speech heads out as audio, unless its transmission has already been closed out
+                // Decoded speech heads out as audio, unless its transmission is already closed
                 Decoded::Speech(samples) => {
                     if !self.inbound_active {
                         continue;
@@ -242,7 +244,7 @@ impl Bridge {
     async fn housekeeping(&mut self) {
         let now = Instant::now();
 
-        // Keep trying to reach the vocoder, without holding up the streams while it's slow to answer
+        // Keep trying to reach the vocoder, without holding up the streams
         if self.vocoder.is_none() && self.vocoder_connecting.is_none() && now.duration_since(self.vocoder_last_attempt) > VOCODER_RETRY_INTERVAL {
             self.vocoder_last_attempt = now;
             self.vocoder_connecting = Some(tokio::spawn(connect_vocoder(self.settings.ambeserver.clone())));
@@ -270,7 +272,7 @@ impl Bridge {
             self.lose_vocoder(error);
         }
 
-        // Close out a D-STAR stream that lost its terminator, or whose last decodes never came back
+        // Close out a D-STAR stream that lost its terminator or its last decodes
         if self.inbound_active && self.inbound_ending_since.is_none() && now.duration_since(self.inbound_last_heard) > DSTAR_STREAM_TIMEOUT {
             self.end_inbound().await;
         }
@@ -300,7 +302,7 @@ impl Bridge {
     }
 }
 
-// Look up the AMBEserver each time, so one that's not resolvable yet, or has moved, is found once it is
+// Look up the AMBEserver each time, in case it moved or wasn't resolvable before
 async fn connect_vocoder(ambeserver: String) -> anyhow::Result<Vocoder> {
     let address = timeout(VOCODER_RETRY_INTERVAL, lookup_host(ambeserver.as_str())).await.context("looking up the AMBEserver timed out")??.next().context("couldn't resolve the AMBEserver address")?;
     Vocoder::connect(address).await
@@ -310,6 +312,7 @@ async fn connect_vocoder(ambeserver: String) -> anyhow::Result<Vocoder> {
 pub async fn run(settings: Settings, station: Station, shared: Shared, port: Port, mut from_audio: mpsc::Receiver<Audio>, to_audio: mpsc::Sender<Audio>) -> anyhow::Result<()> {
     let Port { to_router, mut from_router } = port;
 
+    // Set up the bridge
     let now = Instant::now();
     let mut bridge = Bridge {
         slow_data_blocks: build_slow_data_blocks(&settings.message),
@@ -337,6 +340,7 @@ pub async fn run(settings: Settings, station: Station, shared: Shared, port: Por
         warned_no_vocoder_outbound: false,
     };
 
+    // Handle audio, vocoder replies, frames and timers as they arrive
     let mut tick = interval(Duration::from_millis(20));
     loop {
         let vocoder_ready = async {
@@ -396,7 +400,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn audio_is_vocoded_into_a_dstar_transmission() {
+    async fn test_audio_is_vocoded_into_a_dstar_transmission() {
         let (_shared, _to_bridge, mut from_bridge, audio_in, _audio_out) = start().await;
 
         // Speak ten frames, which come out as a transmission
@@ -420,7 +424,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_dstar_transmission_comes_out_as_audio() {
+    async fn test_a_dstar_transmission_comes_out_as_audio() {
         let (_shared, to_bridge, _from_bridge, _audio_in, mut audio_out) = start().await;
         let header = Header { flags: [0; 3], repeater_2: pad("N0CALL G"), repeater_1: pad("N0CALL B"), your_call: pad("CQCQCQ"), my_call: pad("N0TEST"), my_suffix: pad("") };
         to_bridge.send(Frame::Header(header)).await.unwrap();
@@ -458,7 +462,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn every_frame_is_heard_before_the_end_even_when_the_end_follows_right_behind() {
+    async fn test_every_frame_is_heard_before_the_end_even_when_the_end_follows_right_behind() {
         let (_shared, to_bridge, _from_bridge, _audio_in, mut audio_out) = start().await;
         let header = Header { flags: [0; 3], repeater_2: pad("N0CALL G"), repeater_1: pad("N0CALL B"), your_call: pad("CQCQCQ"), my_call: pad("N0TEST"), my_suffix: pad("") };
         to_bridge.send(Frame::Header(header)).await.unwrap();
@@ -470,7 +474,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn voice_whose_header_went_missing_is_still_heard() {
+    async fn test_voice_whose_header_went_missing_is_still_heard() {
         let (_shared, to_bridge, _from_bridge, _audio_in, mut audio_out) = start().await;
         to_bridge.send(Frame::Voice { sequence: 0, ambe: [1; 9], slow_data: [0; 3] }).await.unwrap();
         to_bridge.send(Frame::End).await.unwrap();
@@ -478,7 +482,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_vocoder_that_cannot_be_found_yet_does_not_stop_the_bridge() {
+    async fn test_a_vocoder_that_cannot_be_found_yet_does_not_stop_the_bridge() {
         let (to_bridge, from_router) = mpsc::channel(256);
         let (to_router, _from_bridge) = mpsc::channel(256);
         let (_audio_in, from_audio) = mpsc::channel(256);
@@ -488,7 +492,7 @@ mod tests {
 
         // It keeps taking what the router sends, well past what its queue holds
         for _ in 0..600 {
-            tokio::time::timeout(Duration::from_secs(1), to_bridge.send(Frame::Voice { sequence: 0, ambe: [1; 9], slow_data: [0; 3] })).await.expect("the bridge stopped listening").unwrap();
+            tokio::time::timeout(Duration::from_secs(1), to_bridge.send(Frame::Voice { sequence: 0, ambe: [1; 9], slow_data: [0; 3] })).await.expect("The bridge stopped listening").unwrap();
         }
         assert!(!bridge.is_finished());
     }

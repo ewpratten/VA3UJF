@@ -1,4 +1,4 @@
-// The language model that carries out what operators ask for, with tools to link, unlink and report on the node's links
+// The language model that carries out requests, with tools to manage the links
 
 use crate::allstar;
 use crate::config::{Action, Station, VoiceControl};
@@ -71,7 +71,7 @@ struct LinkTool(Arc<Controls>);
 struct UnlinkTool(Arc<Controls>);
 struct StatusTool(Arc<Controls>);
 
-// Failures are results the model can read out, rather than errors that end the conversation
+// Failures are results the model can read out, rather than errors that stop it
 fn outcome(result: anyhow::Result<String>) -> Result<String, Infallible> {
     Ok(result.unwrap_or_else(|error| format!("That didn't work: {error:#}")))
 }
@@ -252,15 +252,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn identifiers_in_a_reply_are_spelled_out_and_the_rest_is_left_alone() {
+    fn test_identifiers_in_a_reply_are_spelled_out_and_the_rest_is_left_alone() {
         assert_eq!(speakable("Linking to node 54207, now."), "Linking to node 5 4 2 0 7, now.");
         assert_eq!(speakable("Linked to DCS405."), "Linked to D C S 4 0 5.");
         assert_eq!(speakable("All done"), "All done");
     }
 
-    // Talks to the real gateway, so it only runs where VA3UJF_GATEWAY_TOKEN and VA3UJF_GATEWAY_ACCOUNT_ID say how
+    // Only runs with VA3UJF_GATEWAY_TOKEN and VA3UJF_GATEWAY_ACCOUNT_ID set, since it
+    // talks to the real gateway
     #[tokio::test]
-    async fn the_model_uses_its_tools_through_the_gateway() {
+    async fn test_the_model_uses_its_tools_through_the_gateway() {
         let (Ok(token), Ok(account_id)) = (std::env::var("VA3UJF_GATEWAY_TOKEN"), std::env::var("VA3UJF_GATEWAY_ACCOUNT_ID")) else { return };
         let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = {account_id:?}\ntoken = {token:?}")).unwrap();
         let station: Station = toml::from_str("callsign = \"N0CALL\"\nmodule = \"B\"\nfrequency_mhz = 446.5\nlatitude = 45.0\nlongitude = -90.0").unwrap();
@@ -269,7 +270,7 @@ mod tests {
         let reflectors = std::sync::Arc::new(std::sync::RwLock::new(vec![reflector]));
         let agent = Agent::connect(&config, Controls { allstar: None, echolink: None, reflector_commands, reflectors, station, shared: Shared::default() }).await.unwrap();
 
-        // A request the node can carry out is passed to the tool, and one it can't is explained
+        // A request the node can carry out goes to the tool, and any other is explained
         agent.respond("Link to D C S four oh five, module alpha.").await.unwrap();
         assert!(matches!(commands.try_recv(), Ok(reflector::Command::Link { name, module: 'A' }) if name == "DCS405"));
         assert!(!agent.respond("Connect to All Star node five four three two one.").await.unwrap().is_empty());

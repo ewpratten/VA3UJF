@@ -1,4 +1,4 @@
-// Reflector links over DCS and DExtra, as an outgoing client of a single reflector at a time
+// DCS and DExtra links, as an outgoing client of one reflector at a time
 
 pub mod park;
 
@@ -56,8 +56,8 @@ struct Active {
     last_poll: Instant,
 }
 
-// Stream bookkeeping for each direction. Streams from the reflector are passed on one at a time, and the header of one that
-// opens meanwhile is kept so it can follow
+// Reflector streams are passed on one at a time, and the header of one that opens
+// meanwhile is kept so it can follow
 #[derive(Default)]
 struct Streams {
     transmit: Transmit,
@@ -120,7 +120,7 @@ fn transmit_voice(active: &Active, transmit: &mut Transmit, ambe: [u8; 9], slow_
     Some(packet)
 }
 
-// Turn a frame heading out to the reflector into packets, updating the transmit stream
+// Turn a frame for the reflector into packets, updating the transmit stream
 async fn transmit(active: &Active, config: &Config, streams: &mut Streams, frame: Frame) {
     let transmit = &mut streams.transmit;
     match frame {
@@ -129,7 +129,7 @@ async fn transmit(active: &Active, config: &Config, streams: &mut Streams, frame
             header.repeater_2 = pad::<8>(&format!("{:<7}{}", active.reflector.name, active.module as char));
             header.your_call = pad::<8>("CQCQCQ");
             let mut stream_id = [0u8; 2];
-            getrandom::fill(&mut stream_id).expect("the system has no source of randomness");
+            getrandom::fill(&mut stream_id).expect("The system has no source of randomness");
             transmit.id = u16::from_le_bytes(stream_id) | 1;
             transmit.sequence = 0;
             transmit.count = 0;
@@ -154,6 +154,7 @@ async fn transmit(active: &Active, config: &Config, streams: &mut Streams, frame
 
 // Turn a packet from the reflector into frames for the router
 async fn receive(active: &mut Active, config: &Config, streams: &mut Streams, packet: &[u8], from_reflector: &mpsc::Sender<Frame>, speaker: &Option<Speaker>) -> anyhow::Result<()> {
+    // Check for an answer to the link request
     active.last_heard = Instant::now();
     let length = packet.len();
     let is_ack = length == 14 && &packet[10..13] == b"ACK";
@@ -189,14 +190,16 @@ async fn receive(active: &mut Active, config: &Config, streams: &mut Streams, pa
         return Ok(());
     }
 
+    // Pass on any voice in the packet
     match active.protocol.decode_voice(packet) {
         Some(voice) => receive_voice(streams, voice, from_reflector).await,
         None => Ok(()),
     }
 }
 
-// Pass one stream at a time on to the router, ignoring others and anything late from one that's finished
+// Pass one stream at a time on to the router, ignoring others and late frames
 async fn receive_voice(streams: &mut Streams, voice: protocol::Voice, from_reflector: &mpsc::Sender<Frame>) -> anyhow::Result<()> {
+    // Skip finished streams, and any other that opens during the current one
     let protocol::Voice { stream_id, header, sequence, ambe, slow_data } = voice;
     if streams.finished_ids.contains(&stream_id) {
         return Ok(());
@@ -208,7 +211,7 @@ async fn receive_voice(streams: &mut Streams, voice: protocol::Voice, from_refle
         return Ok(());
     }
 
-    // A stream starts from its own header, or one kept from when it opened while another was running
+    // A stream starts from its own header, or one kept from when it opened
     if streams.receive_id.is_none() {
         let waiting = streams.waiting_header.filter(|(waiting_id, _)| *waiting_id == stream_id).map(|(_, header)| header);
         let Some(header) = header.or(waiting) else { return Ok(()) };
@@ -227,7 +230,8 @@ async fn receive_voice(streams: &mut Streams, voice: protocol::Voice, from_refle
         return Ok(());
     }
 
-    // Lost frames are filled with silence so the radio keeps time, and late or repeated ones are dropped
+    // Fill lost frames with silence so the radio keeps time, and drop late or
+    // repeated ones
     let missing = (position + FRAMES_PER_SUPERFRAME - streams.receive_next_sequence) % FRAMES_PER_SUPERFRAME;
     if missing >= MAX_LOST_FRAMES {
         return Ok(());
@@ -246,7 +250,7 @@ async fn receive_voice(streams: &mut Streams, voice: protocol::Voice, from_refle
     Ok(())
 }
 
-// A frame of voice for the radio, with the sync the radio needs at the start of each superframe
+// A voice frame for the radio, with sync at the start of each superframe
 fn radio_voice(position: u8, ambe: [u8; 9], slow_data: [u8; 3]) -> Frame {
     Frame::Voice { sequence: position, ambe, slow_data: if position == 0 { SYNC_SLOW_DATA } else { slow_data } }
 }
@@ -267,6 +271,7 @@ fn publish(shared: &Shared, active: Option<&Active>) {
 
 /// Run the reflector link manager, taking link and unlink commands, and bridging frames in both directions
 pub async fn run(config: Config, directory: Directory, mut commands: mpsc::Receiver<Command>, port: Port, shared: Shared, speaker: Option<Speaker>) {
+    // Set up the link state
     let Port { to_router: from_reflector, from_router: mut to_reflector } = port;
     let mut active: Option<Active> = None;
     let mut streams = Streams::default();
@@ -283,6 +288,7 @@ pub async fn run(config: Config, directory: Directory, mut commands: mpsc::Recei
         }
     }
 
+    // Handle packets, commands, frames and timers as they arrive
     loop {
         // Wait on the socket only while linked
         let socket_ready = async {
@@ -392,7 +398,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_second_stream_waits_and_stray_ends_are_ignored() {
+    async fn test_a_second_stream_waits_and_stray_ends_are_ignored() {
         let mut streams = Streams::default();
         let frames = heard(&mut streams, vec![dcs(1, "FIRST", 0), dcs(2, "SECOND", 0), dcs(2, "SECOND", 1 | LAST_FRAME_FLAG), dcs(1, "FIRST", 1), dcs(1, "FIRST", 2 | LAST_FRAME_FLAG), dcs(1, "FIRST", 2)]).await;
         assert_eq!(frames.len(), 4, "{frames:?}");
@@ -401,7 +407,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_dextra_stream_that_opened_meanwhile_follows_on() {
+    async fn test_a_dextra_stream_that_opened_meanwhile_follows_on() {
         let mut streams = Streams::default();
         let dextra_header = |stream_id| protocol::Voice { stream_id, header: Some(header("SECOND")), sequence: HEADER_SEQUENCE, ambe: [0; 9], slow_data: [0; 3] };
         let dextra_voice = |stream_id, sequence| protocol::Voice { stream_id, header: None, sequence, ambe: [1; 9], slow_data: [2; 3] };
@@ -411,7 +417,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lost_frames_are_filled_and_each_superframe_starts_with_sync() {
+    async fn test_lost_frames_are_filled_and_each_superframe_starts_with_sync() {
         let mut streams = Streams::default();
         let frames = heard(&mut streams, vec![dcs(1, "FIRST", 18), dcs(1, "FIRST", 2), dcs(1, "FIRST", 1)]).await;
         let voice: Vec<(u8, [u8; 9], [u8; 3])> = frames.iter().filter_map(|frame| match frame {
@@ -425,7 +431,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn voice_without_a_header_starts_nothing() {
+    async fn test_voice_without_a_header_starts_nothing() {
         let mut streams = Streams::default();
         let frames = heard(&mut streams, vec![protocol::Voice { stream_id: 9, header: None, sequence: 4, ambe: [1; 9], slow_data: [2; 3] }]).await;
         assert!(frames.is_empty() && streams.receive_last.is_none());

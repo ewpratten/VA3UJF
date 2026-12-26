@@ -1,4 +1,4 @@
-// Reflector directory, pulled from DStarGateway's published host file and refreshed in the background
+// Reflector directory, refreshed in the background from DStarGateway's host file
 
 use crate::config::{Config, Hosts, Protocol, Reflector};
 use anyhow::Context;
@@ -21,7 +21,8 @@ struct Entry {
     port: Option<u16>,
 }
 
-// The published file wraps its entries in an object, while DStarGateway's documentation shows a bare array
+// The published file wraps its entries in an object, while DStarGateway's
+// documentation shows a bare array
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Document {
@@ -29,7 +30,7 @@ enum Document {
     Bare(Vec<Entry>),
 }
 
-// Everything the host file offers that this program can link to. D-Plus (REF) isn't spoken here, so those are left out
+// Every reflector in the host file, except D-Plus (REF), which isn't spoken here
 fn parse(text: &str) -> anyhow::Result<Vec<Reflector>> {
     let entries = match serde_json::from_str(text).context("host list isn't valid JSON")? {
         Document::Wrapped { reflectors } => reflectors,
@@ -58,7 +59,7 @@ fn parse(text: &str) -> anyhow::Result<Vec<Reflector>> {
     Ok(reflectors)
 }
 
-// Reflectors from the configuration win over the pulled list, so a local address can replace a published one
+// Configured reflectors win, so a local address can replace a published one
 fn merge(configured: &[Reflector], pulled: Vec<Reflector>) -> Vec<Reflector> {
     let mut merged: Vec<Reflector> = pulled.into_iter().filter(|reflector| !configured.iter().any(|own| own.name.eq_ignore_ascii_case(&reflector.name))).chain(configured.iter().cloned()).collect();
     merged.sort_by(|left, right| left.name.cmp(&right.name));
@@ -89,7 +90,7 @@ async fn fetch(url: &str) -> anyhow::Result<String> {
     Ok(client.get(url).send().await?.error_for_status()?.text().await?)
 }
 
-// Keep a copy for the next start, written through a temporary file so a crash can't leave half a list
+// Cache the list, using a temporary file so a crash can't leave half of it
 async fn write_cache(hosts: &Hosts, text: &str) -> anyhow::Result<()> {
     if let Some(parent) = hosts.cache.parent() {
         tokio::fs::create_dir_all(parent).await?;
@@ -160,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_wrapped_and_bare_forms() {
+    fn test_parses_the_wrapped_and_bare_forms() {
         let entries = r#"[{"name":"DCS001","reflector_type":"DCS","ipv4":"dcs001.example"},{"name":"XRF757","reflector_type":"XRF","ipv4":"192.0.2.1","port":30002}]"#;
         for text in [entries.to_string(), format!(r#"{{"reflectors":{entries}}}"#)] {
             let reflectors = parse(&text).unwrap();
@@ -171,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_out_dplus_and_entries_without_an_address() {
+    fn test_leaves_out_dplus_and_entries_without_an_address() {
         let text = r#"[{"name":"REF001","reflector_type":"REF","ipv4":"192.0.2.1"},{"name":"DCS002","reflector_type":"DCS","ipv4":null},{"name":"DCS003","reflector_type":"DCS","ipv4":"192.0.2.3"}]"#;
         let reflectors = parse(text).unwrap();
         assert_eq!(reflectors.len(), 1);
@@ -179,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn configured_reflectors_override_pulled_ones() {
+    fn test_configured_reflectors_override_pulled_ones() {
         let merged = merge(&[reflector("DCS999", "198.51.100.1")], vec![reflector("dcs999", "192.0.2.1"), reflector("DCS001", "192.0.2.2")]);
         assert_eq!(merged.iter().map(|reflector| reflector.address.as_str()).collect::<Vec<_>>(), ["192.0.2.2", "198.51.100.1"]);
     }

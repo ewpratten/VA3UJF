@@ -1,4 +1,4 @@
-// An EchoLink node implemented natively: calls to and from EchoLink stations, and the directory login that lets them find it
+// A native EchoLink node, with calls to and from stations and a directory login
 
 mod directory;
 mod network;
@@ -28,7 +28,7 @@ pub enum Command {
 }
 
 /// Cloneable handle for sending commands to the running node
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Handle {
     commands: mpsc::Sender<Command>,
 }
@@ -66,12 +66,14 @@ impl Handle {
 
 /// Attach the node to the router, vocoding between its audio and D-STAR, and start it along with its directory login
 pub fn start(echolink: Echolink, station: Station, shared: Shared, router: &mut Router, speaker: Option<Speaker>) -> Handle {
+    // Open the channels, and show the node in the status
     let (bridge_to_node, from_bridge) = mpsc::channel(256);
     let (node_to_bridge, from_node) = mpsc::channel(256);
     let (commands, node_commands) = mpsc::channel(16);
     let directory = Arc::new(directory::Directory::new(&echolink));
     state::update(&shared, |snapshot| snapshot.echolink = Some(EcholinkStatus { callsign: echolink.callsign.clone(), logged_in: directory.can_log_in().then_some(false) }));
 
+    // Start the bridge, the directory login and the node
     let settings = bridge::Settings {
         name: "echolink",
         ambeserver: echolink.ambeserver.clone(),
@@ -103,7 +105,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn targets_are_callsigns_or_ids() {
+    fn test_targets_are_callsigns_or_ids() {
         assert!(valid_target("W1AW-R").is_ok());
         assert!(valid_target("*ECHOTEST*").is_ok());
         assert!(valid_target("12345").is_ok());

@@ -1,4 +1,4 @@
-// Turns what an operator said into text, with a Moonshine model running in this process
+// Turns what an operator said into text, with a local Moonshine model
 
 use crate::config::VoiceControl;
 use crate::speech::resample;
@@ -58,9 +58,10 @@ impl Transcriber {
 mod tests {
     use super::*;
 
-    // The model is too big to fetch on every run, so this only runs where VA3UJF_STT_DIRECTORY points at one with its test_wavs
+    // Only runs with VA3UJF_STT_DIRECTORY set to a model with its test_wavs, which is
+    // too big to fetch every time
     #[tokio::test]
-    async fn speech_at_the_vocoders_sample_rate_is_transcribed() {
+    async fn test_speech_at_the_vocoders_sample_rate_is_transcribed() {
         let Some(directory) = std::env::var_os("VA3UJF_STT_DIRECTORY").map(std::path::PathBuf::from) else { return };
         let config: VoiceControl = toml::from_str(&format!("operators = [\"N0CALL\"]\naccount_id = \"abc\"\ntoken = \"abc\"\nstt_directory = {:?}", directory.display().to_string())).unwrap();
         let wav = std::fs::read(directory.join("test_wavs/0.wav")).unwrap();

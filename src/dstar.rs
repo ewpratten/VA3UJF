@@ -1,4 +1,4 @@
-// D-STAR header and voice frame types, shared by the modem driver, the reflector links and the bridges
+// D-STAR header and voice frame types, shared by the modem, reflectors and bridges
 
 use crc::{Crc, CRC_16_IBM_SDLC};
 use zerocopy::byteorder::{LittleEndian, U16};
@@ -113,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn header_round_trips_through_its_wire_form() {
+    fn test_header_round_trips_through_its_wire_form() {
         let header = test_header();
         let framed = header.with_crc();
         assert_eq!(framed.as_bytes().len(), 41);
@@ -122,13 +122,13 @@ mod tests {
     }
 
     #[test]
-    fn crc_matches_the_ccitt_check_value() {
+    fn test_crc_matches_the_ccitt_check_value() {
         // CRC-16/X-25 of "123456789" is 0x906E
         assert_eq!(crc_ccitt(b"123456789"), 0x906E);
     }
 
     #[test]
-    fn slow_data_matches_the_layout_of_the_python_bridge() {
+    fn test_slow_data_matches_the_layout_of_the_python_bridge() {
         let blocks = build_slow_data_blocks("AllStar 54207");
         assert_eq!(blocks.len(), 21);
         assert_eq!(blocks[..9], [[0x55, 0x2D, 0x16], [0x30, 0x0E, 0xFF], [0x1C, 0x1C, 0xE7], [0x31, 0x2E, 0xE1], [0x50, 0x7A, 0xA7], [0x32, 0x7D, 0xA3], [0x47, 0x6F, 0xB3], [0x33, 0x6F, 0xB3], [0x50, 0x6F, 0xB3]]);

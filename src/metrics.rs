@@ -1,4 +1,5 @@
-// Prometheus metrics, scraped from the web server. What's true right now is read from the status as it's scraped, and what has happened is counted from the events
+// Prometheus metrics, with current values read from the status at each scrape and
+// totals counted from the events
 
 use crate::live::Event;
 use crate::state::{self, Shared, Snapshot};
@@ -9,7 +10,7 @@ use tokio::sync::broadcast::error::RecvError;
 // For the metrics with a value or nothing, rather than one per label
 const NO_LABELS: [&str; 0] = [];
 
-// Where the sources of voice are named in the metrics, so each has a count from the first scrape
+// Every source of voice, so each has a count from the first scrape
 const SOURCES: [&str; 5] = ["rf", "reflector", "allstar", "echolink", "m17"];
 
 // Bit error rates worth telling apart, as percentages
@@ -23,7 +24,7 @@ pub struct Metrics {
     peers: IntGauge,
     peers_talking: IntGauge,
 
-    // These are only given a value if the feature is set up, so they're absent otherwise
+    // These are absent unless their feature is set up
     aprs_connected: IntGaugeVec,
     allstar_registered: IntGaugeVec,
     echolink_logged_in: IntGaugeVec,
@@ -38,34 +39,36 @@ pub struct Metrics {
 }
 
 fn register<T: prometheus::core::Collector + Clone + 'static>(registry: &Registry, metric: T) -> T {
-    registry.register(Box::new(metric.clone())).expect("metric names are unique");
+    registry.register(Box::new(metric.clone())).expect("Metric names are unique");
     metric
 }
 
 fn gauge_vec(registry: &Registry, name: &str, help: &str, labels: &[&str]) -> IntGaugeVec {
-    register(registry, IntGaugeVec::new(Opts::new(name, help), labels).expect("valid metric"))
+    register(registry, IntGaugeVec::new(Opts::new(name, help), labels).expect("Valid metric"))
 }
 
 impl Metrics {
     /// Register every metric in a fresh registry
     pub fn new() -> Self {
+        // Record the version and the start time
         let registry = Registry::new();
         let build_info = gauge_vec(&registry, "va3ujf_build_info", "The version of the controller that's running", &["version"]);
         build_info.with_label_values(&[env!("CARGO_PKG_VERSION")]).set(1);
-        let start_time = register(&registry, Gauge::new("va3ujf_start_time_seconds", "When the controller started, in Unix time").expect("valid metric"));
+        let start_time = register(&registry, Gauge::new("va3ujf_start_time_seconds", "When the controller started, in Unix time").expect("Valid metric"));
         start_time.set(state::unix_now() as f64);
 
-        let transmissions = register(&registry, IntCounterVec::new(Opts::new("va3ujf_transmissions_total", "Transmissions heard, by where they came from"), &["source"]).expect("valid metric"));
-        let transmission_seconds = register(&registry, IntCounterVec::new(Opts::new("va3ujf_transmission_seconds_total", "Seconds of transmissions heard, by where they came from"), &["source"]).expect("valid metric"));
+        // Register the rest, with every source counting from zero
+        let transmissions = register(&registry, IntCounterVec::new(Opts::new("va3ujf_transmissions_total", "Transmissions heard, by where they came from"), &["source"]).expect("Valid metric"));
+        let transmission_seconds = register(&registry, IntCounterVec::new(Opts::new("va3ujf_transmission_seconds_total", "Seconds of transmissions heard, by where they came from"), &["source"]).expect("Valid metric"));
         for source in SOURCES {
             transmissions.with_label_values(&[source]);
             transmission_seconds.with_label_values(&[source]);
         }
         Metrics {
-            modem_connected: register(&registry, IntGauge::new("va3ujf_modem_connected", "Whether the modem is answering").expect("valid metric")),
-            transmitting: register(&registry, IntGauge::new("va3ujf_transmitting", "Whether someone is on the air right now").expect("valid metric")),
-            peers: register(&registry, IntGauge::new("va3ujf_peers", "Stations and nodes known").expect("valid metric")),
-            peers_talking: register(&registry, IntGauge::new("va3ujf_peers_talking", "Stations and nodes talking right now").expect("valid metric")),
+            modem_connected: register(&registry, IntGauge::new("va3ujf_modem_connected", "Whether the modem is answering").expect("Valid metric")),
+            transmitting: register(&registry, IntGauge::new("va3ujf_transmitting", "Whether someone is on the air right now").expect("Valid metric")),
+            peers: register(&registry, IntGauge::new("va3ujf_peers", "Stations and nodes known").expect("Valid metric")),
+            peers_talking: register(&registry, IntGauge::new("va3ujf_peers_talking", "Stations and nodes talking right now").expect("Valid metric")),
             aprs_connected: gauge_vec(&registry, "va3ujf_aprs_connected", "Whether APRS-IS is connected", &[]),
             allstar_registered: gauge_vec(&registry, "va3ujf_allstar_registered", "Whether the AllStar node is registered with AllStarLink", &[]),
             echolink_logged_in: gauge_vec(&registry, "va3ujf_echolink_logged_in", "Whether the EchoLink node is logged in to the directory", &[]),
@@ -74,8 +77,8 @@ impl Metrics {
             link_peers: gauge_vec(&registry, "va3ujf_link_peers", "Peers connected through each link", &["link", "kind"]),
             transmissions,
             transmission_seconds,
-            rf_ber_percent: register(&registry, Histogram::with_opts(HistogramOpts::new("va3ujf_rf_ber_percent", "Bit error rate of each transmission heard over RF, in percent").buckets(BER_BUCKETS.to_vec())).expect("valid metric")),
-            rf_signal_dbm: register(&registry, GaugeVec::new(Opts::new("va3ujf_rf_signal_dbm", "The latest signal reading from the modem, when it's calibrated to dBm"), &[]).expect("valid metric")),
+            rf_ber_percent: register(&registry, Histogram::with_opts(HistogramOpts::new("va3ujf_rf_ber_percent", "Bit error rate of each transmission heard over RF, in percent").buckets(BER_BUCKETS.to_vec())).expect("Valid metric")),
+            rf_signal_dbm: register(&registry, GaugeVec::new(Opts::new("va3ujf_rf_signal_dbm", "The latest signal reading from the modem, when it's calibrated to dBm"), &[]).expect("Valid metric")),
             rf_signal_raw: gauge_vec(&registry, "va3ujf_rf_signal_raw", "The latest raw signal reading from the modem", &[]),
             registry,
         }
@@ -126,8 +129,8 @@ impl Metrics {
     /// Every metric in Prometheus text format
     pub fn encode(&self) -> String {
         let mut text = Vec::new();
-        TextEncoder::new().encode(&self.registry.gather(), &mut text).expect("metrics encode as text");
-        String::from_utf8(text).expect("the text format is UTF-8")
+        TextEncoder::new().encode(&self.registry.gather(), &mut text).expect("Metrics encode as text");
+        String::from_utf8(text).expect("The text format is UTF-8")
     }
 }
 
@@ -158,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn every_source_has_a_count_from_the_start_and_features_that_are_off_are_absent() {
+    fn test_every_source_has_a_count_from_the_start_and_features_that_are_off_are_absent() {
         let metrics = Metrics::new();
         let lines = lines(&metrics);
         assert!(lines.contains(&"va3ujf_transmissions_total{source=\"rf\"} 0".to_string()), "{lines:?}");
@@ -167,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn events_are_counted() {
+    fn test_events_are_counted() {
         let metrics = Metrics::new();
         metrics.record(&Event::Transmission { source: "rf", callsign: "N0TEST".into(), started_at: 0, seconds: 12 });
         metrics.record(&Event::Transmission { source: "rf", callsign: "N0TEST".into(), started_at: 0, seconds: 8 });
@@ -191,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn the_status_is_read_as_it_is_scraped() {
+    fn test_the_status_is_read_as_it_is_scraped() {
         let metrics = Metrics::new();
         let mut snapshot = Snapshot { modem_connected: true, aprs_connected: Some(false), ..Default::default() };
         let mut allstar = LinkStatus::new("allstar", "allstar");

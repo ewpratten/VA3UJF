@@ -1,4 +1,4 @@
-// The node itself: calls to and from EchoLink stations, the audio between them and the hotspot, and who may call in
+// The node itself: its EchoLink calls, their audio, and who may call in
 
 use super::directory::Directory;
 use super::protocol::{self, Control, Decoder, Encoder, GSM_FRAMES_PER_PACKET};
@@ -25,11 +25,12 @@ const CONNECTION_TIMEOUT: Duration = Duration::from_secs(50);
 const CALL_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_CALL_ATTEMPTS: u32 = 5;
 
-// A station that stops sending audio is treated as unkeyed after this long, since there's no end-of-transmission marker
+// There's no end-of-transmission marker, so a station this quiet is unkeyed
 const RX_LINGER: Duration = Duration::from_millis(300);
 const TALKER_TIMEOUT: Duration = Duration::from_millis(500);
 
-// Where audio in the mix comes from. Links are named by their place in the list for the length of one mixing pass
+// Where audio in the mix comes from, with links named by their index in the list
+// for one mixing pass
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Source {
     Link(usize),
@@ -40,7 +41,7 @@ struct Link {
     callsign: String,
     name: String,
 
-    // Where the station's audio goes. Its control port is the next one up
+    // Where the station's audio goes, with its control port the next one up
     address: SocketAddr,
     outbound: bool,
     up: bool,
@@ -175,7 +176,7 @@ impl Node {
         }
     }
 
-    // A station is calling in. Check it's where the directory says it is, which can take a lookup, before accepting
+    // Check a calling station against the directory, which can take a lookup
     fn handle_new(&mut self, callsign: String, name: String, ip: IpAddr) {
         if callsign.eq_ignore_ascii_case(&self.echolink.callsign) || self.links.len() >= MAX_LINKS || !self.verifying.insert(ip) {
             return;
@@ -296,8 +297,9 @@ impl Node {
 
     // ---- Audio ----
 
-    // One pass of the mixer: every source that's talking gives up a frame, and each destination gets all of them but its own
+    // Take a frame from everyone talking, and send each destination all but its own
     fn mix_tick(&mut self) {
+        // Collect a frame from each source that's talking
         let mut sources: Vec<(Source, Option<Vec<i16>>)> = Vec::new();
         for (index, link) in self.links.iter_mut().enumerate() {
             let keyed = link.rx_keyed;
@@ -311,7 +313,7 @@ impl Node {
             sources.push((Source::DStar, dstar_frame));
         }
 
-        // Each station hears everyone else, a packet at a time, and the end of what it hears is sent as a short last packet
+        // Each station hears everyone else in whole packets, then a short one at the end
         let mut packets: Vec<(SocketAddr, Vec<u8>)> = Vec::new();
         for (index, link) in self.links.iter_mut().enumerate().filter(|(_, link)| link.up) {
             let others: Vec<&(Source, Option<Vec<i16>>)> = sources.iter().filter(|(source, _)| *source != Source::Link(index)).collect();
@@ -415,10 +417,12 @@ impl Node {
 
 /// Run the node: accept and place calls, relay audio with the bridge, and handle commands
 pub async fn run(echolink: Echolink, directory: Arc<Directory>, shared: Shared, speaker: Option<Speaker>, mut from_bridge: mpsc::Receiver<Audio>, to_bridge: mpsc::Sender<Audio>, mut commands: mpsc::Receiver<Command>) -> anyhow::Result<()> {
+    // Open the audio and control sockets
     let audio_socket = Arc::new(UdpSocket::bind(("0.0.0.0", echolink.udp_port)).await.with_context(|| format!("couldn't bind EchoLink audio port {}", echolink.udp_port))?);
     let control_socket = Arc::new(UdpSocket::bind(("0.0.0.0", echolink.udp_port + 1)).await.with_context(|| format!("couldn't bind EchoLink control port {}", echolink.udp_port + 1))?);
     log::info!("EchoLink node {} listening on ports {} and {}", echolink.callsign, echolink.udp_port, echolink.udp_port + 1);
 
+    // Set up the node
     let (internal, mut internal_receiver) = mpsc::channel(64);
     let now = Instant::now();
     let mut node = Node {
@@ -503,15 +507,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn two_nodes_link_and_pass_audio_both_ways() {
+    async fn test_two_nodes_link_and_pass_audio_both_ways() {
         let mut first = start_node("N0AAA-L", 25198, &[("N0BBB-L", 25298)]);
         let mut second = start_node("N0BBB-L", 25298, &[("N0AAA-L", 25198)]);
         first.commands.send(Command::Link { target: "n0bbb-l".into() }).await.unwrap();
         wait_for("both nodes to show the link", || linked(&first, "N0BBB-L") && linked(&second, "N0AAA-L")).await;
 
-        // Audio from the first node's bridge reaches the second node's, and the transmission ends cleanly
+        // Audio from the first node's bridge reaches the second's, and ends cleanly
         transmit(&first.to_node, 30).await;
-        let heard = heard_frames(&mut second.from_node, Duration::from_secs(3)).await.expect("the transmission to end");
+        let heard = heard_frames(&mut second.from_node, Duration::from_secs(3)).await.expect("The transmission to end");
         assert!((25..=40).contains(&heard), "second node heard {heard} of 30 frames");
 
         // And the other way
@@ -524,7 +528,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_station_the_directory_doesnt_know_is_refused() {
+    async fn test_a_station_the_directory_doesnt_know_is_refused() {
         let node = start_node("N0CCC-L", 25398, &[]);
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         socket.send_to(&protocol::hello("N0ZZZ-L", "Intruder"), "127.0.0.1:25399").await.unwrap();
@@ -533,7 +537,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_station_that_hangs_up_while_being_checked_is_not_linked() {
+    async fn test_a_station_that_hangs_up_while_being_checked_is_not_linked() {
         let echolink: Echolink = toml::from_str("callsign = \"N0EEE-L\"\nambeserver = \"127.0.0.1:2460\"\nudp_port = 25698\n[stations]\n\"N0FFF-L\" = \"127.0.0.1:25798\"\n").unwrap();
         let (internal, mut internal_receiver) = mpsc::channel(4);
         let (to_bridge, _from_node) = mpsc::channel(4);
@@ -564,7 +568,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn linking_to_a_station_that_doesnt_answer_gives_up() {
+    async fn test_linking_to_a_station_that_doesnt_answer_gives_up() {
         let node = start_node("N0DDD-L", 25498, &[("N0SIL-L", 25598)]);
         node.commands.send(Command::Link { target: "N0SIL-L".into() }).await.unwrap();
         wait_for("the call to show", || state::read(&node.shared).links.iter().any(|link| link.peers.iter().any(|peer| !peer.connected))).await;

@@ -1,4 +1,4 @@
-// Steps off the reflector while another link has parties linked in, and goes back once they're gone
+// Leaves the reflector while another link has parties linked in, then returns
 
 use super::{Command, LINK_KIND};
 use crate::state::{Shared, Snapshot};
@@ -65,7 +65,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_reflector_is_left_while_another_link_has_peers_and_rejoined_after() {
+    async fn test_the_reflector_is_left_while_another_link_has_peers_and_rejoined_after() {
         let shared = Shared::default();
         let (commands, mut received) = mpsc::channel(4);
         tokio::spawn(run(shared.clone(), commands));
